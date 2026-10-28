@@ -72,7 +72,7 @@ export const SETTINGS_DEFAULTS: AppSettings = {
   },
   layout: {
     visible_tabs: {
-      timer: true,
+      timer: false,
       media: true,
       notifications: true,
       settings: true,

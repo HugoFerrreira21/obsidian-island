@@ -206,55 +206,55 @@ export const pillDimensions = {
     borderRadius: 4,
   },
   idle: {
-    width: 120,
-    height: 36,
-    borderRadius: 18,
+    width: 140,
+    height: 34,
+    borderRadius: 17,
   },
   // Wider idle state when battery icon is shown (icon only, no %)
   idleWithBattery: {
-    width: 148,
-    height: 36,
-    borderRadius: 18,
+    width: 168,
+    height: 34,
+    borderRadius: 17,
   },
   // Wider idle state when notifications are present
   idleWithNotifications: {
-    width: 170,
-    height: 36,
-    borderRadius: 18,
+    width: 190,
+    height: 34,
+    borderRadius: 17,
   },
   // Battery icon + notifications both present
   idleWithBatteryAndNotifications: {
-    width: 196,
-    height: 36,
-    borderRadius: 18,
+    width: 216,
+    height: 34,
+    borderRadius: 17,
   },
   hover: {
-    width: 160,
-    height: 40,
-    borderRadius: 20,
+    width: 172,
+    height: 38,
+    borderRadius: 19,
   },
   // Hover with battery (icon + % text visible on hover)
   hoverWithBattery: {
     width: 200,
-    height: 40,
-    borderRadius: 20,
+    height: 38,
+    borderRadius: 19,
   },
   // Wider hover state when notifications are present
   hoverWithNotifications: {
-    width: 200,
-    height: 40,
-    borderRadius: 20,
+    width: 204,
+    height: 38,
+    borderRadius: 19,
   },
   // Battery + notifications both present on hover
   hoverWithBatteryAndNotifications: {
-    width: 240,
-    height: 40,
-    borderRadius: 20,
+    width: 236,
+    height: 38,
+    borderRadius: 19,
   },
   expanded: {
-    width: 380,
-    height: 340,
-    borderRadius: 28,
+    width: 384,
+    height: 330,
+    borderRadius: 26,
   },
 } as const;
 

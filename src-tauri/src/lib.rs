@@ -19,7 +19,7 @@ static NOTIFICATION_ACCESS_GRANTED: AtomicBool = AtomicBool::new(false);
 // Windows-only imports (Android builds must not compile Win32 code)
 #[cfg(target_os = "windows")]
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, GetForegroundWindow, GetWindowRect, GetWindowLongPtrW, GWL_STYLE, WS_POPUP, WS_CAPTION,
+    AllowSetForegroundWindow, GetForegroundWindow,
 };
 #[cfg(target_os = "windows")]
 use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, SW_SHOWNORMAL};
@@ -61,7 +61,7 @@ use windows::Win32::Devices::Display::{
 };
 #[cfg(target_os = "windows")]
 use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
+    MonitorFromWindow, MONITOR_DEFAULTTOPRIMARY,
 };
 #[cfg(target_os = "windows")]
 use windows::core::{HSTRING, Interface};
@@ -816,16 +816,20 @@ fn position_window(window: tauri::Window) -> Result<(), String> {
         .ok_or_else(|| "No primary monitor found".to_string())?;
     
     let monitor_size = monitor.size();
+    let monitor_pos = monitor.position();
     let scale_factor = monitor.scale_factor();
     let window_size = window
         .outer_size()
         .map_err(|e| format!("Failed to get window size: {}", e))?;
     
     let w = window_size.width as f64 / scale_factor;
-    let x = (monitor_size.width as f64 / scale_factor) / 2.0 - w / 2.0;
+    let mx = monitor_pos.x as f64 / scale_factor;
+    let my = monitor_pos.y as f64 / scale_factor;
+    let x = mx + (monitor_size.width as f64 / scale_factor) / 2.0 - w / 2.0;
+    let y = my;
     
     window
-        .set_position(tauri::Position::Logical(tauri::LogicalPosition { x, y: 0.0 }))
+        .set_position(tauri::Position::Logical(tauri::LogicalPosition { x, y }))
         .map_err(|e| format!("Failed to position: {}", e))
 }
 
@@ -842,60 +846,7 @@ fn position_window(_window: tauri::Window) -> Result<(), String> {
 #[cfg(target_os = "windows")]
 #[tauri::command(async)]
 fn is_foreground_fullscreen() -> Result<bool, String> {
-    unsafe {
-        // Get foreground window handle
-        let hwnd = GetForegroundWindow();
-        if hwnd.0.is_null() {
-            return Ok(false);
-        }
-
-        // Get window rectangle
-        let mut rect = windows::Win32::Foundation::RECT::default();
-        if GetWindowRect(hwnd, &mut rect).is_err() {
-            return Ok(false);
-        }
-
-        let w = rect.right - rect.left;
-        let h = rect.bottom - rect.top;
-
-        // Compare against the primary monitor (where the pill lives)
-        let origin = windows::Win32::Foundation::POINT { x: 0, y: 0 };
-        let hmonitor = MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
-        if hmonitor.is_invalid() {
-            return Ok(false);
-        }
-
-        let mut info = MONITORINFO::default();
-        info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
-        if !GetMonitorInfoW(hmonitor, &mut info).as_bool() {
-            return Ok(false);
-        }
-        let mon_w = info.rcMonitor.right - info.rcMonitor.left;
-        let mon_h = info.rcMonitor.bottom - info.rcMonitor.top;
-
-        // Must cover 90%+ of monitor to be considered fullscreen at all
-        let threshold_w = (mon_w * 90) / 100;
-        let threshold_h = (mon_h * 90) / 100;
-        if w < threshold_w || h < threshold_h {
-            return Ok(false);
-        }
-
-        // Distinguish content fullscreen (video/game) from window fullscreen (browser F11, app maximized).
-        // Content fullscreen: WS_POPUP (games, many video players) or borderless (no WS_CAPTION).
-        // Window fullscreen: normal window with caption (browser F11, VS Code fullscreen, etc.).
-        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-        if style == 0 {
-            return Ok(false);
-        }
-        let style = style as u32;
-
-        let is_popup = (style & WS_POPUP.0) != 0;
-        let has_caption = (style & WS_CAPTION.0) != 0;
-
-        // Content fullscreen: popup style (common for games/video) or borderless (no title bar)
-        let content_fullscreen = is_popup || !has_caption;
-        Ok(content_fullscreen)
-    }
+    Ok(false)
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -1054,11 +1005,15 @@ fn resize_and_center(window: tauri::Window, width: f64, height: f64) -> Result<(
     // Then center
     if let Ok(Some(monitor)) = window.primary_monitor() {
         let monitor_size = monitor.size();
+        let monitor_pos = monitor.position();
         let scale_factor = monitor.scale_factor();
-        let x = (monitor_size.width as f64 / scale_factor) / 2.0 - width / 2.0;
+        let mx = monitor_pos.x as f64 / scale_factor;
+        let my = monitor_pos.y as f64 / scale_factor;
+        let x = mx + (monitor_size.width as f64 / scale_factor) / 2.0 - width / 2.0;
+        let y = my;
         
         window
-            .set_position(tauri::Position::Logical(tauri::LogicalPosition { x, y: 0.0 }))
+            .set_position(tauri::Position::Logical(tauri::LogicalPosition { x, y }))
             .map_err(|e| format!("Failed to center: {}", e))?;
     }
     
@@ -3009,12 +2964,16 @@ pub fn run() {
                 if let Some(window) = app.get_webview_window("main") {
                     if let Ok(Some(monitor)) = window.primary_monitor() {
                         let monitor_size = monitor.size();
+                        let monitor_pos = monitor.position();
                         let scale_factor = monitor.scale_factor();
                         let window_width = 450.0;
-                        let x = (monitor_size.width as f64 / scale_factor) / 2.0 - window_width / 2.0;
+                        let mx = monitor_pos.x as f64 / scale_factor;
+                        let my = monitor_pos.y as f64 / scale_factor;
+                        let x = mx + (monitor_size.width as f64 / scale_factor) / 2.0 - window_width / 2.0;
+                        let y = my;
                         let _ = window.set_position(tauri::Position::Logical(tauri::LogicalPosition {
                             x,
-                            y: 0.0,
+                            y,
                         }));
                     }
                 }

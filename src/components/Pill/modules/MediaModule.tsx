@@ -13,23 +13,32 @@ interface MediaIndicatorProps {
 
 export function MediaIndicator({ isPlaying }: MediaIndicatorProps) {
   return (
-    <div className="flex items-end gap-0.5 h-3 ml-1" style={gpuLayerHints.transform}>
-      {[0, 1, 2].map(i => (
+    <div className="flex items-end gap-[2px] h-[13px] px-0.5" style={gpuLayerHints.transform}>
+      {[0, 1, 2, 3].map(i => (
         <motion.div
           key={i}
-          className="w-0.5 bg-blue-400 rounded-full"
+          className="w-[2.5px] bg-[#30d158] rounded-full"
+          style={{
+            boxShadow: "0 0 6px rgba(48, 209, 88, 0.5)",
+            ...gpuLayerHints.transform
+          }}
           animate={{
             height: isPlaying
-              ? ["4px", "12px", "6px", "10px", "4px"]
-              : "4px",
+              ? [
+                  `${4 + (i % 2) * 3}px`,
+                  `${12 - (i % 3) * 2}px`,
+                  `${6 + (i % 2) * 4}px`,
+                  `${13 - (i % 2) * 3}px`,
+                  `${4 + (i % 2) * 3}px`,
+                ]
+              : "3px",
           }}
           transition={{
-            duration: 0.8,
+            duration: 0.75 + i * 0.1,
             repeat: isPlaying ? Infinity : 0,
-            delay: i * 0.15,
+            delay: i * 0.12,
             ease: "easeInOut",
           }}
-          style={gpuLayerHints.transform}
         />
       ))}
     </div>

@@ -12,22 +12,22 @@ import { useNotifications } from "../../hooks/useNotifications";
 import { useBattery } from "../../hooks/useBattery";
 import { usePrismAI } from "../../hooks/usePrismAI";
 import { useProductivity } from "../../hooks/useProductivity";
-import { useAppearance, hexToRgba } from "../../hooks/useAppearance";
+import { useAppearance } from "../../hooks/useAppearance";
 import { useSettings } from "../../hooks/useSettings";
 import { useAdaptivePolling } from "../../hooks/useAdaptivePolling";
 import { useScreenReader, useAnnounceListChange, ScreenReaderLiveRegions } from "../../hooks/useScreenReader";
 import { useDesktopGestures } from "../../hooks/useDesktopGestures";
 import { useWorkflowEvents } from "../../hooks/useWorkflowEvents";
-import { NotificationToast, NotificationsList, NotificationIndicator } from "./modules/NotificationModule";
-import { BatteryIndicator } from "./modules/BatteryModule";
-import { springConfig, pillDimensions, bootAnimationDuration, idleSlotAnimations, getPillTargetStyle, type PillVisualState, PILL_DURATION_FAST, microInteractions } from "./animations";
+import { NotificationToast, NotificationsList } from "./modules/NotificationModule";
+// BatteryIndicator removed
+import { springConfig, pillDimensions, bootAnimationDuration, getPillTargetStyle, type PillVisualState, PILL_DURATION_FAST, microInteractions } from "./animations";
 import { TimerExpanded } from "./modules/TimerModule";
 import { MediaExpanded, MediaIndicator } from "./modules/MediaModule";
 import { QuickSettings } from "./modules/VolumeModule";
 import { PrismModule } from "./modules/PrismModule";
 import { ProductivityModule } from "./modules/ProductivityModule";
 import { SystemMonitor } from "./modules/SystemMonitor";
-import { StateIndicators, TimerMiniProgress } from "./indicators/StateIndicators";
+import { StateIndicators } from "./indicators/StateIndicators";
 import { createFocusTrap } from "../../utils/focusTrap";
 import { tauriInvoke } from "../../lib/tauri";
 import { fireAndForget } from "../../lib/fireAndForget";
@@ -38,15 +38,129 @@ import { createPillThemeTokens, resolveReducedMotion } from "./themeTokens";
 
 const TIMER_NOTIFICATION_TITLE = "PILLAR Timer Complete";
 
+function MascotEyes({ isHovering }: { isHovering?: boolean }) {
+  const [blink, setBlink] = useState(false);
+  const [glance, setGlance] = useState({ x: 0, y: 0 });
+
+  useEffect(() => {
+    let blinkTimer: ReturnType<typeof setTimeout>;
+    let nextBlinkTimer: ReturnType<typeof setTimeout>;
+
+    const runBlink = () => {
+      setBlink(true);
+      blinkTimer = setTimeout(() => setBlink(false), 130);
+      const nextDelay = 3200 + Math.random() * 2800;
+      nextBlinkTimer = setTimeout(runBlink, nextDelay);
+    };
+    nextBlinkTimer = setTimeout(runBlink, 2200);
+
+    const glanceInterval = setInterval(() => {
+      const positions = [
+        { x: -1.5, y: 0 },
+        { x: 1.5, y: 0 },
+        { x: 0, y: -0.8 },
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+      ];
+      setGlance(positions[Math.floor(Math.random() * positions.length)]);
+    }, 2600);
+
+    return () => {
+      clearTimeout(blinkTimer);
+      clearTimeout(nextBlinkTimer);
+      clearInterval(glanceInterval);
+    };
+  }, []);
+
+  return (
+    <div className="flex items-center gap-[5px] pl-0.5 select-none" title="Island Mascot">
+      {isHovering ? (
+        // Playful happy arch eyes on hover: ^ ^
+        <div className="flex items-center gap-[6px] py-1">
+          <div className="w-[8px] h-[5px] border-t-[2px] border-l-[1.5px] border-r-[1.5px] border-white rounded-t-full shadow-[0_0_6px_rgba(255,255,255,0.7)]" />
+          <div className="w-[8px] h-[5px] border-t-[2px] border-l-[1.5px] border-r-[1.5px] border-white rounded-t-full shadow-[0_0_6px_rgba(255,255,255,0.7)]" />
+        </div>
+      ) : (
+        // OLED Glass capsule eyes with shiny reflection
+        <>
+          <div 
+            className="w-[7px] h-[12px] bg-white rounded-full relative flex items-center justify-center transition-all duration-150"
+            style={{ 
+              transform: blink ? "scaleY(0.1)" : "scaleY(1)",
+              boxShadow: "0 0 8px rgba(255, 255, 255, 0.75)"
+            }}
+          >
+            {!blink && (
+              <div 
+                className="w-[3px] h-[3.5px] bg-[#0c0d12] rounded-full relative transition-transform duration-150"
+                style={{ transform: `translate(${glance.x}px, ${glance.y}px)` }}
+              >
+                <span className="absolute top-[0.5px] right-[0.5px] w-[1px] h-[1px] bg-white rounded-full" />
+              </div>
+            )}
+          </div>
+          <div 
+            className="w-[7px] h-[12px] bg-white rounded-full relative flex items-center justify-center transition-all duration-150"
+            style={{ 
+              transform: blink ? "scaleY(0.1)" : "scaleY(1)",
+              boxShadow: "0 0 8px rgba(255, 255, 255, 0.75)"
+            }}
+          >
+            {!blink && (
+              <div 
+                className="w-[3px] h-[3.5px] bg-[#0c0d12] rounded-full relative transition-transform duration-150"
+                style={{ transform: `translate(${glance.x}px, ${glance.y}px)` }}
+              >
+                <span className="absolute top-[0.5px] right-[0.5px] w-[1px] h-[1px] bg-white rounded-full" />
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// Crisp Apple-style SVG icons for tabs
+const TabIconMedia = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" />
+  </svg>
+);
+
+const TabIconNotifs = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" />
+  </svg>
+);
+
+const TabIconSettings = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+  </svg>
+);
+
+const TabIconFocus = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="20 6 9 17 4 12" />
+  </svg>
+);
+
+const TabIconPrism = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+  </svg>
+);
+
 // Tab type for expanded view
 type ExpandedTab = "timer" | "media" | "notifications" | "settings" | "prism" | "productivity";
-const EXPANDED_TAB_CONFIG: Array<{ id: ExpandedTab; label: string; icon: string; ariaLabel: string; hasBadge?: boolean }> = [
-  { id: "timer", label: "Timer", icon: "⏱", ariaLabel: "Timer module" },
-  { id: "media", label: "Media", icon: "🎵", ariaLabel: "Media controls" },
-  { id: "notifications", label: "Notifs", icon: "🔔", ariaLabel: "Notifications", hasBadge: true },
-  { id: "settings", label: "Settings", icon: "⚙", ariaLabel: "Settings" },
-  { id: "productivity", label: "Focus", icon: "✓", ariaLabel: "Productivity module" },
-  { id: "prism", label: "Prism", icon: "AI", ariaLabel: "Prism AI assistant" },
+const EXPANDED_TAB_CONFIG: Array<{ id: ExpandedTab; label: string; icon: React.ReactNode; ariaLabel: string; hasBadge?: boolean }> = [
+  { id: "media", label: "Musique", icon: <TabIconMedia />, ariaLabel: "Contrôles média" },
+  { id: "notifications", label: "Notifs", icon: <TabIconNotifs />, ariaLabel: "Notifications", hasBadge: true },
+  { id: "settings", label: "Réglages", icon: <TabIconSettings />, ariaLabel: "Paramètres" },
+  { id: "productivity", label: "Tâches", icon: <TabIconFocus />, ariaLabel: "Productivité" },
+  { id: "prism", label: "Assistant", icon: <TabIconPrism />, ariaLabel: "Assistant" },
 ];
 
 // Helper to get current time string
@@ -270,7 +384,7 @@ export function Pill() {
     hasAccess: hasNotificationAccess,
     latestNotification,
     notificationPhase,
-    isNewNotification,
+    
     dismissNotification,
     clearLatest: clearLatestNotification,
     clearHistory: clearNotificationHistory,
@@ -279,8 +393,8 @@ export function Pill() {
   // Battery hook
   const {
     battery,
-    isLow: isBatteryLow,
-    isCritical: isBatteryCritical,
+    
+    
   } = useBattery(60000); // Poll every 60s (battery changes slowly)
 
   const {
@@ -401,7 +515,7 @@ export function Pill() {
   const expandedContentRef = useRef<HTMLDivElement>(null);
   const pillToggleRef = useRef<HTMLDivElement>(null);
   const [bootPhase, setBootPhase] = useState<"dot" | "morph" | "complete">("dot");
-  const [activeTab, setActiveTab] = useState<ExpandedTab>("timer");
+  const [activeTab, setActiveTab] = useState<ExpandedTab>("media");
   const [notificationsView, setNotificationsView] = useState<"live" | "history">("live");
   const [time, setTime] = useState(getTimeString);
   const [dateStr, setDateStr] = useState(getDateString);
@@ -459,10 +573,7 @@ export function Pill() {
   }, [shouldTickClock]);
 
   // Determine what to show based on active content state
-  const hasTimerActive = timer.isActive || timer.isComplete;
-  const hasTimerAlert = timer.isComplete;
   const hasMediaPlaying = media?.isPlaying ?? false;
-  const showTimerInIdle = hasTimerActive && !isExpanded;
   const showMediaInIdle = hasMediaPlaying && !isExpanded && appSettings.layout.idle_indicators.media;
 
   // Whether to show battery indicator in the idle pill
@@ -528,14 +639,12 @@ export function Pill() {
     ([t, b]: number[]) => `${t}px ${t}px ${b}px ${b}px`
   );
 
-  // Static blur: animating the backdrop-filter radius forced a full-rect Gaussian
-  // blur recompute every spring frame on the always-on-top layered window. The
-  // idle↔hover delta (10↔14px) is imperceptible, so a constant blur is used.
-  const backdropFilter = "blur(12px)";
+  // Apple frosted glass backdrop blur & specular shadow
+  const backdropFilter = "blur(36px) saturate(200%)";
   const boxShadow = useTransform(
     shadowOpacity,
     (v) =>
-      `0 4px 24px rgba(0, 0, 0, ${v}), 0 8px 48px rgba(0, 0, 0, ${v * 0.5}), inset 0 1px 1px rgba(255, 255, 255, 0.1)`
+      `0 14px 40px rgba(0, 0, 0, ${v * 1.5}), 0 4px 14px rgba(0, 0, 0, ${v}), inset 0 1px 1px rgba(255, 255, 255, 0.28)`
   );
 
   // Boot animation sequence
@@ -1019,13 +1128,13 @@ export function Pill() {
         overflow: "visible",
         background: isBooting && bootPhase === "dot"
           ? "radial-gradient(circle, rgba(255,255,255,0.8) 0%, rgba(200,200,200,0.6) 100%)"
-          : `linear-gradient(135deg, var(--pillar-surface-primary) 0%, var(--pillar-surface-secondary) 60%, rgba(15, 15, 18, 0.95) 100%)`,
+          : `rgba(10, 10, 14, 0.88)`,
         border: `1px solid ${themeTokens.borderColor}`,
       }}
       initial={{ opacity: 0, scale: 0 }}
       animate={{ 
         opacity: 1, 
-        scale: 1,
+        scale: 1, 
       }}
       transition={reducedMotion ? { duration: 0.1, ease: "easeOut" } : springConfig.bouncy}
       onMouseEnter={handleMouseEnter}
@@ -1048,41 +1157,15 @@ export function Pill() {
         }
       }}
     >
-      {/* Glass overlay for depth */}
-      <motion.div
-        className="absolute inset-0 rounded-[inherit] pointer-events-none"
+      {/* Top subtle specular reflection (Signature Apple glass) */}
+      <div
+        className="absolute inset-x-0 top-0 h-[45%] rounded-t-[inherit] pointer-events-none"
         style={{
-          background: "linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 50%)",
-          borderRadius,
+          background: "linear-gradient(180deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.01) 75%, transparent 100%)",
         }}
       />
 
-      {/* Subtle border */}
-      <motion.div
-        className="absolute inset-0 rounded-[inherit] pointer-events-none"
-        style={{
-          border: "1px solid rgba(255, 255, 255, 0.08)",
-          borderRadius,
-        }}
-      />
 
-      {/* Inner glow on top edge */}
-      <motion.div
-        className="absolute inset-x-0 top-0 h-[1px] rounded-t-[inherit] pointer-events-none"
-        style={{
-          background: "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.15) 50%, transparent 100%)",
-          borderRadius,
-        }}
-      />
-
-      {/* Timer progress ring around pill (when timer active in idle/hover) */}
-      {showTimerInIdle && (
-        <TimerMiniProgress 
-          progress={timerProgress} 
-          width={width}
-          height={height}
-        />
-      )}
 
       {/* Background state indicators */}
       {backgroundStates.length > 0 && !isExpanded && (
@@ -1125,138 +1208,35 @@ export function Pill() {
       {!isBooting && !isExpanded && (
         <div
           ref={pillToggleRef}
-          className="absolute inset-0 flex items-center pointer-events-none select-none px-4"
-          style={{
-            fontVariantNumeric: "tabular-nums",
-            fontSize: "18px",
-            fontWeight: 600,
-            letterSpacing: "0.02em",
-          }}
+          className="absolute inset-0 flex items-center justify-between pointer-events-none select-none px-3.5"
         >
-          {/* Left side: Media indicator — animate width so center slides left when media stops */}
-          <motion.div
-            className="flex items-center flex-shrink-0 min-w-0 overflow-hidden"
-            animate={{ width: showMediaInIdle ? 32 : 0 }}
-            transition={idleSlotAnimations.transition}
-          >
-            <AnimatePresence mode="wait">
-              {showMediaInIdle && (
-                <motion.div
-                  key="media"
-                  className="flex items-center flex-shrink-0"
-                  initial={idleSlotAnimations.left.initial}
-                  animate={idleSlotAnimations.left.animate}
-                  exit={idleSlotAnimations.left.exit}
-                  transition={idleSlotAnimations.transition}
-                >
-                  <MediaIndicator isPlaying={true} />
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </motion.div>
+          {/* Left slot: Mascot Eyes (or Media waves if playing) */}
+          <div className="flex items-center justify-start w-[32px] flex-shrink-0">
+            {showMediaInIdle ? (
+              <MediaIndicator isPlaying={true} />
+            ) : (
+              <MascotEyes isHovering={isHovering} />
+            )}
+          </div>
 
-          {/* Center: Time and timer — layout so position animates when left/right slots appear or disappear */}
-          <motion.div
-            layout
-            className="flex items-center justify-center gap-2 flex-1 min-w-0 overflow-hidden"
-            transition={idleSlotAnimations.transition}
-          >
-            <AnimatePresence mode="wait">
-              {hasTimerActive && !hasTimerAlert && (
-                <motion.span
-                  key="timer"
-                  className="text-green-400"
-                  style={{ textShadow: "0 0 8px rgba(34, 197, 94, 0.4)" }}
-                  initial={idleSlotAnimations.center.initial}
-                  animate={idleSlotAnimations.center.animate}
-                  exit={idleSlotAnimations.center.exit}
-                  transition={idleSlotAnimations.transition}
-                >
-                  {formatTime(timer.remainingSeconds)}
-                </motion.span>
-              )}
-              {hasTimerAlert && (
-                <motion.span
-                  key="alert"
-                  className="text-red-400"
-                  style={{ textShadow: "0 0 8px rgba(239, 68, 68, 0.5)" }}
-                  initial={idleSlotAnimations.center.initial}
-                  animate={{
-                    ...idleSlotAnimations.center.animate,
-                    // Steady opacity under reduced motion — no perpetual blink.
-                    opacity: reducedMotion ? 1 : [1, 0.5, 1],
-                  }}
-                  exit={idleSlotAnimations.center.exit}
-                  transition={{
-                    ...idleSlotAnimations.transition,
-                    ...(reducedMotion ? {} : { opacity: { duration: 1, repeat: Infinity } }),
-                  }}
-                >
-                  Done!
-                </motion.span>
-              )}
-              {!hasTimerActive && !hasTimerAlert && (
-                <motion.span
-                  key="time"
-                  className="inline-flex items-baseline"
-                  style={{ fontVariantNumeric: "tabular-nums" }}
-                  initial={idleSlotAnimations.center.initial}
-                  animate={idleSlotAnimations.center.animate}
-                  exit={idleSlotAnimations.center.exit}
-                  transition={idleSlotAnimations.transition}
-                >
-                  {time.length > 0 ? (
-                    <>
-                      <span style={{ color: effectiveAccentColor, textShadow: `0 0 10px ${hexToRgba(effectiveAccentColor, 0.5)}` }}>
-                        {time[0]}
-                      </span>
-                      <span style={{ color: "#ffffff", textShadow: "0 1px 2px rgba(0,0,0,0.3)" }}>
-                        {time.slice(1)}
-                      </span>
-                    </>
-                  ) : (
-                    <span style={{ color: "#ffffff" }}>{time}</span>
-                  )}
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </motion.div>
+          {/* Center slot: Clean, crisp Apple Time */}
+          <div className="flex items-center justify-center flex-1 min-w-0">
+            <span
+              className="text-[13px] font-medium tracking-tight text-white/95 tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]"
+              style={{ fontVariantNumeric: "tabular-nums" }}
+            >
+              {time}
+            </span>
+          </div>
 
-          {/* Right side: Battery + Notification badge — fixed animated width so center clock stays centered */}
-          <motion.div
-            className="flex items-center justify-end flex-shrink-0 overflow-hidden gap-1"
-            animate={{
-              width:
-                showBatteryInIdle && hasNotificationBadge ? (isHovering ? 74 : 48) :
-                showBatteryInIdle ? (isHovering ? 48 : 22) :
-                hasNotificationBadge ? 28 :
-                0,
-            }}
-            transition={idleSlotAnimations.transition}
-          >
-            <AnimatePresence mode="wait">
-              {showBatteryInIdle && (
-                <BatteryIndicator
-                  key="battery"
-                  battery={battery}
-                  isLow={isBatteryLow}
-                  isCritical={isBatteryCritical}
-                  showPercent={isHovering}
-                />
-              )}
-            </AnimatePresence>
-            <AnimatePresence mode="wait">
-              {hasNotificationBadge && notifications.length > 0 && (
-                <NotificationIndicator
-                  key="notification-badge"
-                  count={notifications.length}
-                  appName={notifications[0]?.appName || "App"}
-                  isNew={isNewNotification}
-                  layoutId={undefined}
-                />
-              )}
-            </AnimatePresence>
-          </motion.div>
+          {/* Right slot: Balanced width with subtle status dot or notification */}
+          <div className="flex items-center justify-end w-[32px] flex-shrink-0">
+            {hasNotificationBadge && notifications.length > 0 ? (
+              <span className="w-2.5 h-2.5 bg-red-500 rounded-full shadow-[0_0_8px_rgba(239,68,68,0.9)] animate-pulse" />
+            ) : (
+              <span className="w-1.5 h-1.5 bg-white/20 rounded-full" />
+            )}
+          </div>
         </div>
       )}
 
@@ -1275,29 +1255,23 @@ export function Pill() {
             exit={{ opacity: 0 }}
             transition={{ duration: panelTransitionDuration }}
           >
-            {/* Header row with time - time as single unit */}
-            <div className="flex items-center justify-between mb-1.5">
-              <div className="flex items-center gap-pill-md">
-                <div
-                  className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0"
-                  style={{ background: `linear-gradient(to bottom right, ${hexToRgba(effectiveAccentColor, 0.4)}, ${hexToRgba(effectiveAccentColor, 0.2)})` }}
-                >
-                  <span className="text-white text-pill-xs font-bold">P</span>
-                </div>
-                <span className="text-white text-pill-md font-semibold tracking-wide">PILLAR</span>
+            {/* Header row with time */}
+            <div className="flex items-center justify-between mb-2 px-1">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
+                <span className="text-white/70 text-[11px] font-semibold tracking-wider uppercase">Island</span>
               </div>
 
-              <span
-                className="text-pill-md font-medium text-white tabular-nums"
-                style={{ fontVariantNumeric: "tabular-nums" }}
-              >
-                {time}:{seconds}
-              </span>
+              <div className="flex items-center gap-2 text-white/50 text-[11px] font-medium tabular-nums">
+                <span>{dateStr}</span>
+                <span>â€¢</span>
+                <span>{time}:{seconds}</span>
+              </div>
             </div>
 
             {/* Tab Navigation */}
             <div 
-              className="flex gap-pill-xs mb-1.5 p-pill-xs bg-pill-muted-lightest rounded-pill-md"
+              className="flex gap-1 mb-2 p-1 bg-white/[0.05] backdrop-blur-md rounded-xl border border-white/[0.08]"
               role="tablist"
               aria-label="PILLAR modules"
             >
@@ -1310,10 +1284,10 @@ export function Pill() {
                   aria-controls={`panel-${tab.id}`}
                   aria-label={tab.id === "notifications" && notifications.length > 0 ? `Notifications (${notifications.length} unread)` : tab.ariaLabel}
                   tabIndex={activeTab === tab.id ? 0 : -1}
-                  className={`relative flex-1 py-1 px-0.5 rounded-md text-[12px] font-medium transition-colors ${
+                  className={`relative flex-1 py-1.5 px-1.5 rounded-lg text-[12px] font-medium transition-all flex items-center justify-center gap-1.5 ${
                     activeTab === tab.id 
-                      ? "bg-white/15 text-white" 
-                      : "text-white/80 hover:text-white"
+                      ? "bg-white/15 text-white shadow-sm border border-white/20 font-semibold" 
+                      : "text-white/60 hover:text-white hover:bg-white/[0.05]"
                   }`}
                   onClick={() => setActiveTab(tab.id)}
                   onKeyDown={(e) => {
@@ -1324,11 +1298,11 @@ export function Pill() {
                   }}
                   {...microInteractions.button}
                 >
-                  <span className="mr-0.5" aria-hidden="true">{tab.icon}</span>
-                  {tab.label}
+                  <span className="flex-shrink-0" aria-hidden="true">{tab.icon}</span>
+                  <span>{tab.label}</span>
                   {tab.hasBadge && notifications.length > 0 && (
                     <span 
-                      className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-red-500 rounded-full text-[10px] text-white font-medium flex items-center justify-center"
+                      className="ml-0.5 w-3.5 h-3.5 bg-red-500 rounded-full text-[9px] text-white font-bold flex items-center justify-center"
                       aria-label={`${notifications.length} notifications`}
                     >
                       {notifications.length > 9 ? "9+" : notifications.length}

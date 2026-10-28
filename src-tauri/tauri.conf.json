@@ -4,8 +4,6 @@
   "version": "0.1.4",
   "identifier": "com.pillar.app",
   "build": {
-    "beforeDevCommand": "npm run dev",
-    "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"
   },
