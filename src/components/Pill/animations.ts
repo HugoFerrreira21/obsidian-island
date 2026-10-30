@@ -20,6 +20,22 @@ export const prefersReducedMotion = getPrefersReducedMotion();
 
 // Spring configurations for different animation types
 export const springConfig = {
+  // Apple Dynamic Island fluid expansion spring (organic stretch, subtle rubberband overshoot)
+  appleExpand: {
+    type: "spring" as const,
+    stiffness: 350,
+    damping: 27,
+    mass: 0.85,
+  },
+
+  // Apple Dynamic Island snap-back collapse spring (high tension, quick retraction into notch)
+  appleCollapse: {
+    type: "spring" as const,
+    stiffness: 440,
+    damping: 32,
+    mass: 0.75,
+  },
+
   // Default spring - balanced feel
   default: {
     type: "spring" as const,

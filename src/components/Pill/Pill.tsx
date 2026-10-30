@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { motion, useSpring, useTransform, AnimatePresence } from "motion/react";
+import { motion, AnimatePresence } from "motion/react";
 import { listen } from "@tauri-apps/api/event";
 import { usePillState } from "../../hooks/usePillState";
 import { useMediaSession } from "../../hooks/useMediaSession";
@@ -342,18 +342,6 @@ export function Pill() {
     },
   });
 
-  const pillSpring = reducedMotion ? { stiffness: 1000, damping: 100, mass: 0.1 } : springConfig.snappy;
-  const width = useSpring(pillDimensions.boot.width, pillSpring);
-  const height = useSpring(pillDimensions.boot.height, pillSpring);
-  const borderRadiusTop = useSpring(isNotch ? 0 : pillDimensions.boot.borderRadius, pillSpring);
-  const borderRadiusBottom = useSpring(pillDimensions.boot.borderRadius, pillSpring);
-  const shadowOpacity = useSpring(0.2, pillSpring);
-
-  const borderRadius = useTransform(
-    [borderRadiusTop, borderRadiusBottom],
-    ([t, b]: number[]) => `${t}px ${t}px ${b}px ${b}px`
-  );
-
   const backdropFilter = "blur(28px) saturate(190%)";
   const boxShadow = "none";
 
@@ -362,10 +350,6 @@ export function Pill() {
     if (!isBooting) return;
 
     if (reducedMotion) {
-      width.set(pillDimensions.idle.width);
-      height.set(pillDimensions.idle.height);
-      borderRadiusBottom.set(pillDimensions.idle.borderRadius);
-      borderRadiusTop.set(isNotch ? 0 : pillDimensions.idle.borderRadius);
       setBootPhase("complete");
       completeBootAnimation();
       return;
@@ -373,24 +357,15 @@ export function Pill() {
 
     const sequence = async () => {
       await new Promise((r) => setTimeout(r, bootAnimationDuration.dotAppear));
-
       setBootPhase("morph");
-      width.set(pillDimensions.idle.width);
-      height.set(pillDimensions.idle.height);
-      borderRadiusBottom.set(pillDimensions.idle.borderRadius);
-      borderRadiusTop.set(isNotch ? 0 : pillDimensions.idle.borderRadius);
-      shadowOpacity.set(0.22);
-
       await new Promise((r) => setTimeout(r, bootAnimationDuration.morphToPill));
-
-      await new Promise((r) => setTimeout(r, 350));
-
+      await new Promise((r) => setTimeout(r, 150));
       setBootPhase("complete");
       completeBootAnimation();
     };
 
     sequence();
-  }, [isBooting, width, height, borderRadiusTop, borderRadiusBottom, isNotch, shadowOpacity, completeBootAnimation, reducedMotion]);
+  }, [isBooting, completeBootAnimation, reducedMotion]);
 
   // Direct Island morphing when a live notification arrives while collapsed
   const isShowingIncomingNotification =
@@ -406,20 +381,29 @@ export function Pill() {
     ? "hover"
     : "idle";
 
-  // Update dimensions from current visual state (idle / hover / notification / expanded)
-  useEffect(() => {
-    if (isBooting) return;
-    const target = getPillTargetStyle(visualState, {
+  // Compute smooth target style for Apple Dynamic Island animation
+  const targetStyle = useMemo(() => {
+    if (isBooting) {
+      if (bootPhase === "dot") {
+        return {
+          width: pillDimensions.boot.width,
+          height: pillDimensions.boot.height,
+          borderRadius: pillDimensions.boot.borderRadius,
+        };
+      }
+      return {
+        width: pillDimensions.idle.width,
+        height: pillDimensions.idle.height,
+        borderRadius: pillDimensions.idle.borderRadius,
+      };
+    }
+
+    return getPillTargetStyle(visualState, {
       hasMedia: showMediaInIdle,
       hasBattery: false,
       hasNotifications: false,
     });
-    width.set(target.width);
-    height.set(target.height);
-    borderRadiusBottom.set(target.borderRadius);
-    borderRadiusTop.set(isNotch ? 0 : target.borderRadius);
-    shadowOpacity.set(target.shadow);
-  }, [isBooting, visualState, isNotch, showMediaInIdle, width, height, borderRadiusTop, borderRadiusBottom, shadowOpacity]);
+  }, [isBooting, bootPhase, visualState, showMediaInIdle]);
 
   // Keep window always receiving clicks so the pill is clickable
   useEffect(() => {
@@ -474,10 +458,10 @@ export function Pill() {
     if (isExpanded) {
       void doResize();
     } else {
-      // Delay shrinking slightly on collapse so the spring animation finishes cleanly
+      // Delay shrinking on collapse so the Apple spring animation finishes retracting cleanly
       resizeTimeoutRef.current = setTimeout(() => {
         void doResize();
-      }, 200);
+      }, 260);
     }
 
     return () => {
@@ -724,19 +708,10 @@ export function Pill() {
         aria-expanded={isExpanded ? "true" : "false"}
         tabIndex={isExpanded ? -1 : 0}
         style={{
-          width,
-          height,
-          borderRadius,
           backdropFilter,
           WebkitBackdropFilter: backdropFilter,
           boxShadow,
           overflow: "hidden",
-          background:
-            isBooting && bootPhase === "dot"
-              ? "radial-gradient(circle, rgba(124,92,255,0.85) 0%, rgba(69,42,212,0.65) 100%)"
-              : isExpanded
-              ? "rgba(10, 10, 16, 0.70)"
-              : "rgba(10, 10, 16, 0.52)",
           border: "1px solid rgba(255, 255, 255, 0.10)",
           borderTop: isNotch ? "none" : "1px solid rgba(255, 255, 255, 0.10)",
         }}
@@ -744,8 +719,29 @@ export function Pill() {
         animate={{
           opacity: 1,
           scale: 1,
+          width: targetStyle.width,
+          height: targetStyle.height,
+          borderTopLeftRadius: isNotch ? 0 : targetStyle.borderRadius,
+          borderTopRightRadius: isNotch ? 0 : targetStyle.borderRadius,
+          borderBottomLeftRadius: targetStyle.borderRadius,
+          borderBottomRightRadius: targetStyle.borderRadius,
+          backgroundColor:
+            isBooting && bootPhase === "dot"
+              ? "radial-gradient(circle, rgba(124,92,255,0.85) 0%, rgba(69,42,212,0.65) 100%)"
+              : isExpanded
+              ? "rgba(10, 10, 16, 0.72)"
+              : "rgba(10, 10, 16, 0.52)",
         }}
-        transition={reducedMotion ? { duration: 0.1, ease: "easeOut" } : springConfig.bouncy}
+        transition={
+          reducedMotion
+            ? { duration: 0.1, ease: "easeOut" }
+            : isBooting
+            ? springConfig.snappy
+            : isExpanded
+            ? springConfig.appleExpand
+            : springConfig.appleCollapse
+        }
+        whileTap={!isExpanded ? { scale: 0.965, transition: { duration: 0.08 } } : undefined}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         onPointerDown={gestureHandlers.onPointerDown}
@@ -766,8 +762,12 @@ export function Pill() {
         }}
       >
         {/* Top subtle frosted glass specular highlight */}
-        <div
+        <motion.div
           className="absolute inset-x-0 top-0 h-[52%] rounded-t-[inherit] pointer-events-none"
+          animate={{
+            opacity: isExpanded ? 0.75 : 1,
+          }}
+          transition={{ duration: 0.25 }}
           style={{
             background:
               "linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, transparent 100%)",
@@ -780,7 +780,7 @@ export function Pill() {
         )}
 
         {/* Collapsed / Morphing Notification Content */}
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="popLayout">
           {isShowingIncomingNotification && latestNotification ? (
             <NotificationToast
               key={`morph-notif-${latestNotification.id}`}
@@ -799,11 +799,44 @@ export function Pill() {
           ) : (
             !isBooting &&
             !isExpanded && (
-              <div
+              <motion.div
                 key="idle-pill-content"
                 ref={pillToggleRef}
                 className="absolute inset-0 w-full h-full flex items-center justify-between pointer-events-none select-none px-3.5"
-                style={{ width: "100%", height: "100%" }}
+                initial={
+                  reducedMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, scale: 0.82, filter: "blur(4px)" }
+                }
+                animate={
+                  reducedMotion
+                    ? { opacity: 1 }
+                    : {
+                        opacity: 1,
+                        scale: 1,
+                        filter: "blur(0px)",
+                        transition: {
+                          type: "spring",
+                          stiffness: 420,
+                          damping: 26,
+                          mass: 0.7,
+                          delay: 0.12,
+                        },
+                      }
+                }
+                exit={
+                  reducedMotion
+                    ? { opacity: 0 }
+                    : {
+                        opacity: 0,
+                        scale: 0.80,
+                        filter: "blur(4px)",
+                        transition: {
+                          duration: 0.12,
+                          ease: [0.32, 0.72, 0, 1],
+                        },
+                      }
+                }
               >
                 {/* Left slot: Mascot Eyes (or Media waves if playing) */}
                 <div className="flex items-center justify-start w-[32px] h-full flex-shrink-0">
@@ -833,7 +866,7 @@ export function Pill() {
                     }}
                   />
                 </div>
-              </div>
+              </motion.div>
             )
           )}
         </AnimatePresence>
@@ -843,15 +876,48 @@ export function Pill() {
           {isExpanded && (
             <motion.div
               ref={expandedContentRef}
+              key="expanded-pill-content"
               className="absolute inset-0 flex flex-col px-3.5 pt-2 pb-2"
               role="region"
               aria-label="PILLAR expanded content"
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: panelTransitionDuration }}
+              initial={
+                reducedMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, scale: 0.90, y: -12, filter: "blur(6px)" }
+              }
+              animate={
+                reducedMotion
+                  ? { opacity: 1 }
+                  : {
+                      opacity: 1,
+                      scale: 1,
+                      y: 0,
+                      filter: "blur(0px)",
+                      transition: {
+                        type: "spring",
+                        stiffness: 350,
+                        damping: 28,
+                        mass: 0.85,
+                        delay: 0.04,
+                      },
+                    }
+              }
+              exit={
+                reducedMotion
+                  ? { opacity: 0 }
+                  : {
+                      opacity: 0,
+                      scale: 0.92,
+                      y: -8,
+                      filter: "blur(8px)",
+                      transition: {
+                        duration: 0.16,
+                        ease: [0.32, 0.72, 0, 1],
+                      },
+                    }
+              }
             >
               {/* Sleek Apple Dynamic Island Top Bar: Segmented Pill Switcher + Contextual Action */}
               <div className="flex items-center justify-between gap-2 mb-2 flex-shrink-0">

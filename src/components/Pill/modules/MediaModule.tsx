@@ -415,9 +415,19 @@ export function MediaExpanded({
   return (
     <div className="relative flex flex-col justify-between h-full select-none pt-0.5">
       {/* Row 1: Grand Album Cover + Metadata + Contrôle du son */}
-      <div className="flex items-center gap-3">
-        {/* Cover en GRAND (74x74px) */}
-        <div className="w-[74px] h-[74px] rounded-[18px] overflow-hidden flex-shrink-0 flex items-center justify-center bg-white/[0.06] border border-white/[0.12]">
+      <motion.div
+        className="flex items-center gap-3"
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: "easeOut" }}
+      >
+        {/* Cover en GRAND (74x74px) avec spring d'éclosion */}
+        <motion.div
+          className="w-[74px] h-[74px] rounded-[18px] overflow-hidden flex-shrink-0 flex items-center justify-center bg-white/[0.06] border border-white/[0.12]"
+          initial={{ scale: 0.88, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ type: "spring", stiffness: 360, damping: 25, delay: 0.04 }}
+        >
           {thumbnail ? (
             <img
               src={thumbnail}
@@ -432,7 +442,7 @@ export function MediaExpanded({
               <circle cx="18" cy="16" r="3" />
             </svg>
           )}
-        </div>
+        </motion.div>
 
         {/* Titre, Artiste & Contrôle Volume */}
         <div className="flex flex-col min-w-0 flex-1 justify-center">
@@ -460,19 +470,29 @@ export function MediaExpanded({
           {/* Volume slider inline */}
           <VolumeInlineControl />
         </div>
-      </div>
+      </motion.div>
 
       {/* Row 2: Slide bar de durée */}
-      <div className="relative my-0.5">
+      <motion.div
+        className="relative my-0.5"
+        initial={{ opacity: 0, scaleX: 0.96 }}
+        animate={{ opacity: 1, scaleX: 1 }}
+        transition={{ duration: 0.24, delay: 0.05, ease: "easeOut" }}
+      >
         {timeline && timeline.durationMs > 0 && onSeek ? (
           <SeekBar timeline={timeline} onSeek={onSeek} />
         ) : (
           <div className="h-[4px] w-full bg-white/10 rounded-full" />
         )}
-      </div>
+      </motion.div>
 
       {/* Row 3: Contrôles de lecture + Prochain son */}
-      <div className="flex items-center justify-between gap-2 pt-0.5">
+      <motion.div
+        className="flex items-center justify-between gap-2 pt-0.5"
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, delay: 0.08, ease: "easeOut" }}
+      >
         {/* Playback Transport Buttons */}
         <div className="flex items-center gap-2" role="group" aria-label="Contrôles de lecture">
           {/* Previous */}
@@ -571,7 +591,7 @@ export function MediaExpanded({
             <path d="M5 18l9.2-6L5 6v12zm10.8-12v12H18V6h-2.2z" />
           </svg>
         </motion.button>
-      </div>
+      </motion.div>
     </div>
   );
 }
