@@ -1,4 +1,4 @@
-import { motion } from "motion/react";
+import { motion, AnimatePresence } from "motion/react";
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import type { MediaInfo, MediaTimeline, MediaPlaybackInfo } from "../../../hooks/useMediaSession";
 import { useVolume } from "../../../hooks/useVolume";
@@ -290,6 +290,7 @@ function VolumeInlineControl() {
   const { volume, setVolume, toggleMute } = useVolume(2000);
   const [localLevel, setLocalLevel] = useState(volume.level);
   const [isDragging, setIsDragging] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -308,6 +309,7 @@ function VolumeInlineControl() {
   }, [setVolume]);
 
   const handlePointerDown = (e: React.PointerEvent) => {
+    e.stopPropagation();
     setIsDragging(true);
     barRef.current?.setPointerCapture(e.pointerId);
     updateFromPointer(e);
@@ -315,28 +317,46 @@ function VolumeInlineControl() {
 
   const handlePointerMove = (e: React.PointerEvent) => {
     if (!isDragging) return;
+    e.stopPropagation();
     updateFromPointer(e);
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
     if (!isDragging) return;
+    e.stopPropagation();
     setIsDragging(false);
     barRef.current?.releasePointerCapture(e.pointerId);
   };
 
+  const showSlider = isHovered || isDragging;
+
   return (
-    <div className="flex items-center gap-2 w-full mt-1.5 select-none" title="Volume du son">
+    <div
+      className="inline-flex items-center gap-1.5 mt-1 select-none cursor-pointer self-start rounded-full px-2 py-0.5 -ml-1 bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] hover:border-white/[0.12] transition-all"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => {
+        if (!isDragging) setIsHovered(false);
+      }}
+      onWheel={(e) => {
+        e.stopPropagation();
+        const delta = e.deltaY < 0 ? 3 : -3;
+        const next = Math.max(0, Math.min(100, localLevel + delta));
+        setLocalLevel(next);
+        void setVolume(next);
+      }}
+      title="Volume du système (survolez pour afficher la réglette)"
+    >
       <button
         type="button"
         onClick={(e) => {
           e.stopPropagation();
           void toggleMute();
         }}
-        className="w-5 h-5 flex items-center justify-center text-white/50 hover:text-white transition-colors cursor-pointer flex-shrink-0"
+        className="w-4 h-4 flex items-center justify-center text-white/50 hover:text-white transition-colors cursor-pointer flex-shrink-0"
         aria-label={volume.isMuted ? "Activer le son" : "Couper le son"}
       >
         {volume.isMuted || localLevel === 0 ? (
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <line x1="1" y1="1" x2="23" y2="23" />
             <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6" />
             <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23" />
@@ -344,12 +364,12 @@ function VolumeInlineControl() {
             <line x1="8" y1="23" x2="16" y2="23" />
           </svg>
         ) : localLevel < 50 ? (
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
             <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
           </svg>
         ) : (
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
             <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
             <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
@@ -357,20 +377,31 @@ function VolumeInlineControl() {
         )}
       </button>
 
-      <div
-        ref={barRef}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        className="relative flex-1 h-[4px] hover:h-[6px] bg-white/[0.12] rounded-full cursor-pointer transition-all group"
-      >
-        <div
-          className="h-full bg-white/75 group-hover:bg-white rounded-full transition-[width] duration-75"
-          style={{ width: `${volume.isMuted ? 0 : localLevel}%` }}
-        />
-      </div>
+      {/* Slide de volume : visible uniquement au survol ou pendant le glissement */}
+      <AnimatePresence>
+        {showSlider && (
+          <motion.div
+            key="volume-slider-bar"
+            ref={barRef}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            initial={{ opacity: 0, width: 0 }}
+            animate={{ opacity: 1, width: 84 }}
+            exit={{ opacity: 0, width: 0 }}
+            transition={{ type: "spring", stiffness: 400, damping: 28 }}
+            className="relative h-[4px] hover:h-[6px] bg-white/[0.14] rounded-full cursor-pointer overflow-hidden flex-shrink-0 group"
+          >
+            <div
+              className="h-full bg-white/85 group-hover:bg-white rounded-full transition-[width] duration-75"
+              style={{ width: `${volume.isMuted ? 0 : localLevel}%` }}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      <span className="text-[10px] font-medium text-white/45 tabular-nums w-6 text-right">
+      {/* Pourcentage de volume : toujours visible */}
+      <span className="text-[10.5px] font-medium text-white/60 tabular-nums select-none flex-shrink-0">
         {volume.isMuted ? "0%" : `${localLevel}%`}
       </span>
     </div>
