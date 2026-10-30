@@ -9,21 +9,14 @@ function App() {
     const positionWindow = () => tauriInvoke("position_window");
     positionWindow();
 
-    // Listen for display/resolution changes
-    const handleResize = () => {
-      positionWindow();
-    };
-
     // Reposition when window regains focus (handles monitor switches)
     const handleFocus = () => {
       positionWindow();
     };
 
-    window.addEventListener("resize", handleResize);
     window.addEventListener("focus", handleFocus);
 
     return () => {
-      window.removeEventListener("resize", handleResize);
       window.removeEventListener("focus", handleFocus);
     };
   }, []);

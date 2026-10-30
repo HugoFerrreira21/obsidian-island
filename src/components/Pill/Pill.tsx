@@ -156,6 +156,8 @@ export function Pill() {
     handleClick,
     handleClickOutside,
     expand: expandPill,
+    collapse: collapsePill,
+    toggle: togglePill,
     completeBootAnimation,
     backgroundStates,
   } = usePillState();
@@ -437,8 +439,20 @@ export function Pill() {
     hasNotifications: false,
   }).width;
 
+  const resizeSeqRef = useRef<number>(0);
+  const resizeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
-    const resizeAndCenter = async () => {
+    const seq = ++resizeSeqRef.current;
+
+    if (resizeTimeoutRef.current) {
+      clearTimeout(resizeTimeoutRef.current);
+      resizeTimeoutRef.current = null;
+    }
+
+    const doResize = async () => {
+      if (seq !== resizeSeqRef.current) return;
+
       const w = isExpanded
         ? pillDimensions.expanded.width + 60
         : isNotificationTransitioning
@@ -451,12 +465,27 @@ export function Pill() {
         : pillDimensions.hover.height + 20;
 
       const ok = await tauriInvoke("resize_and_center", { width: w, height: h });
+      if (seq !== resizeSeqRef.current) return;
       if (ok === null) {
         console.error("Failed to resize/position window");
       }
     };
 
-    resizeAndCenter();
+    if (isExpanded) {
+      void doResize();
+    } else {
+      // Delay shrinking slightly on collapse so the spring animation finishes cleanly
+      resizeTimeoutRef.current = setTimeout(() => {
+        void doResize();
+      }, 200);
+    }
+
+    return () => {
+      if (resizeTimeoutRef.current) {
+        clearTimeout(resizeTimeoutRef.current);
+        resizeTimeoutRef.current = null;
+      }
+    };
   }, [isExpanded, isNotificationTransitioning, idlePillWidth]);
 
   // Focus trap for expanded state
@@ -639,37 +668,49 @@ export function Pill() {
   useEffect(() => {
     if (!isExpanded) return;
 
+    let isSubscribed = true;
+    let unlistenTauriBlur: (() => void) | undefined;
+
     const handleGlobalClick = (e: MouseEvent) => {
+      if (!isSubscribed) return;
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        handleClickOutside();
+        collapsePill();
       }
     };
 
     const handleBlur = () => {
-      handleClickOutside();
+      if (!isSubscribed) return;
+      collapsePill();
     };
 
-    let unlistenBlur: (() => void) | undefined;
-    listen("tauri://blur", () => {
-      handleClickOutside();
-    })
-      .then((unlisten) => {
-        unlistenBlur = unlisten;
-      })
-      .catch(() => {});
+    // 250ms grace period so transient focus events during window resize/mount don't prematurely collapse
+    const timer = setTimeout(() => {
+      if (!isSubscribed) return;
 
-    const timeoutId = setTimeout(() => {
       document.addEventListener("click", handleGlobalClick);
       window.addEventListener("blur", handleBlur);
-    }, 120);
+
+      listen("tauri://blur", () => {
+        if (isSubscribed) collapsePill();
+      })
+        .then((unlisten) => {
+          if (!isSubscribed) {
+            unlisten();
+          } else {
+            unlistenTauriBlur = unlisten;
+          }
+        })
+        .catch(() => {});
+    }, 250);
 
     return () => {
-      clearTimeout(timeoutId);
+      isSubscribed = false;
+      clearTimeout(timer);
       document.removeEventListener("click", handleGlobalClick);
       window.removeEventListener("blur", handleBlur);
-      unlistenBlur?.();
+      unlistenTauriBlur?.();
     };
-  }, [isExpanded, handleClickOutside]);
+  }, [isExpanded, collapsePill]);
 
   return (
     <>
@@ -713,17 +754,13 @@ export function Pill() {
         onContextMenu={gestureHandlers.onContextMenu}
         onClick={() => {
           if (isShowingIncomingNotification) return;
-          if (isExpanded) {
-            handleClickOutside();
-          } else {
-            expandPill();
-          }
+          togglePill();
           triggerActivity();
         }}
         onKeyDown={(e) => {
           if (!isExpanded && (e.key === "Enter" || e.key === " ")) {
             e.preventDefault();
-            expandPill();
+            togglePill();
             triggerActivity();
           }
         }}

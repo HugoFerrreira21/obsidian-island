@@ -37,12 +37,9 @@ interface UsePillStateReturn {
   handleMouseLeave: () => void;
   handleClick: () => void;
   handleClickOutside: () => void;
-  /**
-   * Force the pill into expanded state regardless of current interaction state
-   * (except during boot). Used by tray menu items, global shortcuts, and
-   * workflow events — callers there don't go through hover/click chain.
-   */
   expand: () => void;
+  collapse: () => void;
+  toggle: () => void;
   completeBootAnimation: () => void;
   
   // New content state API
@@ -66,6 +63,7 @@ export function usePillState(): UsePillStateReturn {
   const exitTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const interactionStateRef = useRef<InteractionState>(interactionState);
   interactionStateRef.current = interactionState;
+  const lastTransitionTimeRef = useRef<number>(0);
   // Auto-dismiss timers for notification content states; cleaned up on unmount
   // so they don't fire setState after the component is gone.
   const notificationTimeoutsRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
@@ -237,21 +235,10 @@ export function usePillState(): UsePillStateReturn {
     }
   }, []);
 
-  const handleClick = useCallback(() => {
-    const s = interactionStateRef.current;
-    if (s === "idle" || s === "hover") {
-      setInteractionState("expanded");
-    } else if (s === "expanded") {
-      setInteractionState("idle");
-    }
-  }, []);
-
-  const expand = useCallback(() => {
-    // Programmatic expansion (tray, shortcuts, workflow). Skip while booting
-    // so we don't fight the boot animation.
+  const collapse = useCallback(() => {
     if (interactionStateRef.current === "boot") return;
-    if (interactionStateRef.current === "expanded") return;
-    // Cancel any pending hover/exit transitions so we land cleanly in expanded.
+    if (interactionStateRef.current === "idle") return;
+
     if (hoverTimeoutRef.current) {
       clearTimeout(hoverTimeoutRef.current);
       hoverTimeoutRef.current = null;
@@ -260,14 +247,51 @@ export function usePillState(): UsePillStateReturn {
       clearTimeout(exitTimeoutRef.current);
       exitTimeoutRef.current = null;
     }
+
+    interactionStateRef.current = "idle";
+    setInteractionState("idle");
+  }, []);
+
+  const expand = useCallback(() => {
+    if (interactionStateRef.current === "boot") return;
+    if (interactionStateRef.current === "expanded") return;
+
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
+    }
+    if (exitTimeoutRef.current) {
+      clearTimeout(exitTimeoutRef.current);
+      exitTimeoutRef.current = null;
+    }
+
+    interactionStateRef.current = "expanded";
     setInteractionState("expanded");
   }, []);
 
-  const handleClickOutside = useCallback(() => {
-    if (interactionStateRef.current === "expanded") {
-      setInteractionState("idle");
+  const toggle = useCallback(() => {
+    if (interactionStateRef.current === "boot") return;
+    const now = Date.now();
+    // 180ms cooldown to discard fast spam clicks during spring animation trigger
+    if (now - lastTransitionTimeRef.current < 180) {
+      return;
     }
-  }, []);
+    lastTransitionTimeRef.current = now;
+
+    if (interactionStateRef.current === "expanded") {
+      collapse();
+    } else {
+      expand();
+    }
+  }, [collapse, expand]);
+
+  const handleClick = useCallback(() => {
+    toggle();
+  }, [toggle]);
+
+  const handleClickOutside = useCallback(() => {
+    collapse();
+  }, [collapse]);
 
   // ==========================================================================
   // Derived Interaction State
@@ -287,6 +311,8 @@ export function usePillState(): UsePillStateReturn {
     handleClick,
     handleClickOutside,
     expand,
+    collapse,
+    toggle,
     completeBootAnimation,
     
     // Content state API
