@@ -317,7 +317,8 @@ fn load_settings() -> Result<AppSettings, String> {
         return Ok(AppSettings::default());
     }
     let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    match serde_json::from_str::<AppSettings>(&content) {
+    let content_clean = content.trim_start_matches('\u{feff}');
+    match serde_json::from_str::<AppSettings>(content_clean) {
         Ok(settings) => Ok(settings),
         Err(e) => {
             // Preserve the corrupt file for diagnostics instead of silently
