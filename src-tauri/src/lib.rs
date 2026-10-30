@@ -1166,7 +1166,7 @@ fn get_media_playback_info() -> Result<MediaPlaybackInfo, String> {
 
 #[cfg(target_os = "windows")]
 #[tauri::command(async)]
-fn media_toggle_repeat() -> Result<(), String> {
+fn media_toggle_repeat() -> Result<String, String> {
     let session = get_current_session()?;
     let playback_info = session.GetPlaybackInfo()
         .map_err(|e| format!("Failed to get playback info: {}", e))?;
@@ -1183,33 +1183,34 @@ fn media_toggle_repeat() -> Result<(), String> {
     let op = session.TryChangeAutoRepeatModeAsync(next_mode)
         .map_err(|e| format!("Failed to change repeat mode: {}", e))?;
     let _success = poll_bool_op(op)?;
-    Ok(())
+    Ok(repeat_mode_to_string(next_mode))
 }
 
 #[cfg(not(target_os = "windows"))]
 #[tauri::command(async)]
-fn media_toggle_repeat() -> Result<(), String> {
+fn media_toggle_repeat() -> Result<String, String> {
     Err("Media controls not supported on this platform".to_string())
 }
 
 #[cfg(target_os = "windows")]
 #[tauri::command(async)]
-fn media_toggle_shuffle() -> Result<(), String> {
+fn media_toggle_shuffle() -> Result<bool, String> {
     let session = get_current_session()?;
     let playback_info = session.GetPlaybackInfo()
         .map_err(|e| format!("Failed to get playback info: {}", e))?;
     let current_shuffle = playback_info.IsShuffleActive().ok()
         .and_then(|v| v.Value().ok())
         .unwrap_or(false);
-    let op = session.TryChangeShuffleActiveAsync(!current_shuffle)
+    let next_shuffle = !current_shuffle;
+    let op = session.TryChangeShuffleActiveAsync(next_shuffle)
         .map_err(|e| format!("Failed to toggle shuffle: {}", e))?;
     let _success = poll_bool_op(op)?;
-    Ok(())
+    Ok(next_shuffle)
 }
 
 #[cfg(not(target_os = "windows"))]
 #[tauri::command(async)]
-fn media_toggle_shuffle() -> Result<(), String> {
+fn media_toggle_shuffle() -> Result<bool, String> {
     Err("Media controls not supported on this platform".to_string())
 }
 

@@ -186,6 +186,7 @@ export function Pill() {
     recentSources,
     timeline,
     playbackInfo,
+    nextTrack,
     playPause,
     next: mediaNext,
     previous: mediaPrevious,
@@ -193,6 +194,7 @@ export function Pill() {
     toggleShuffle,
     seekTo,
     pauseOtherSessions,
+    setTrackThumbnail,
   } = useMediaSession(1500);
 
   // Notifications hook
@@ -225,7 +227,11 @@ export function Pill() {
       try {
         const result = await tauriInvoke<{ r: number; g: number; b: number; thumbnail?: string }>("extract_accent_color");
         if (!cancelled && result) {
-          setAlbumThumbnail(result.thumbnail ?? null);
+          const thumb = result.thumbnail ?? null;
+          setAlbumThumbnail(thumb);
+          if (thumb && media?.title && media?.artist) {
+            setTrackThumbnail(media.title, media.artist, thumb);
+          }
         }
       } catch {
         // extract_accent_color not available or failed — ignore
@@ -1054,6 +1060,7 @@ export function Pill() {
                         recentSources={recentSources}
                         timeline={timeline}
                         playbackInfo={playbackInfo}
+                        nextTrack={nextTrack}
                         accentColor={effectiveAccentColor}
                         thumbnail={albumThumbnail}
                         onPlayPause={playPause}

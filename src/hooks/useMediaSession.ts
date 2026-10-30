@@ -26,11 +26,19 @@ export interface MediaPlaybackInfo {
   isShuffle: boolean;
 }
 
+export interface TrackItem {
+  title: string;
+  artist: string;
+  album?: string;
+  thumbnail?: string | null;
+}
+
 interface UseMediaSessionReturn {
   media: MediaInfo | null;
   recentSources: string[];
   timeline: MediaTimeline | null;
   playbackInfo: MediaPlaybackInfo | null;
+  nextTrack: TrackItem | null;
   isLoading: boolean;
   error: string | null;
   playPause: () => Promise<void>;
@@ -41,6 +49,7 @@ interface UseMediaSessionReturn {
   seekTo: (positionMs: number) => Promise<void>;
   pauseOtherSessions: () => Promise<void>;
   refresh: () => Promise<void>;
+  setTrackThumbnail: (title: string, artist: string, thumbnail: string) => void;
 }
 
 // =============================================================================
@@ -55,6 +64,11 @@ export function useMediaSession(
   const [recentSources, setRecentSources] = useState<string[]>([]);
   const [timeline, setTimeline] = useState<MediaTimeline | null>(null);
   const [playbackInfo, setPlaybackInfo] = useState<MediaPlaybackInfo | null>(null);
+  const [nextTrack, setNextTrack] = useState<TrackItem | null>(null);
+  const trackCacheRef = useRef<Map<string, TrackItem>>(new Map());
+  const historyRef = useRef<TrackItem[]>([]);
+  const futureQueueRef = useRef<TrackItem[]>([]);
+  const currentTrackRef = useRef<TrackItem | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -92,6 +106,8 @@ export function useMediaSession(
         setMedia(null);
         setTimeline(null);
         setPlaybackInfo(null);
+        setNextTrack(null);
+        currentTrackRef.current = null;
         setError(null);
         return;
       }
@@ -124,6 +140,43 @@ export function useMediaSession(
 
       // Fetch timeline and playback info when media exists
       if (transformed) {
+        const key = `${transformed.title.toLowerCase().trim()}:::${transformed.artist.toLowerCase().trim()}`;
+        const cached = trackCacheRef.current.get(key);
+        const currentItem: TrackItem = {
+          title: transformed.title,
+          artist: transformed.artist,
+          album: transformed.album,
+          thumbnail: cached?.thumbnail ?? null,
+        };
+
+        if (
+          currentTrackRef.current &&
+          (currentTrackRef.current.title.toLowerCase().trim() !== transformed.title.toLowerCase().trim() ||
+            currentTrackRef.current.artist.toLowerCase().trim() !== transformed.artist.toLowerCase().trim())
+        ) {
+          const prev = currentTrackRef.current;
+          historyRef.current = [prev, ...historyRef.current.filter((t) => t.title !== prev.title)].slice(0, 30);
+
+          if (
+            futureQueueRef.current.length > 0 &&
+            futureQueueRef.current[0].title.toLowerCase().trim() === transformed.title.toLowerCase().trim()
+          ) {
+            futureQueueRef.current.shift();
+          }
+        }
+        currentTrackRef.current = currentItem;
+
+        if (futureQueueRef.current.length > 0) {
+          setNextTrack(futureQueueRef.current[0]);
+        } else {
+          setNextTrack({
+            title: transformed.album ? `Album • ${transformed.album}` : "Morceau suivant",
+            artist: transformed.artist || "Artiste",
+            album: transformed.album,
+            thumbnail: currentItem.thumbnail,
+          });
+        }
+
         const rawTimeline = await platformApi.getMediaTimeline();
         if (rawTimeline) {
           setTimeline({
@@ -143,10 +196,14 @@ export function useMediaSession(
           });
         } else {
           setPlaybackInfo(null);
+        setNextTrack(null);
+        currentTrackRef.current = null;
         }
       } else {
         setTimeline(null);
         setPlaybackInfo(null);
+        setNextTrack(null);
+        currentTrackRef.current = null;
       }
     } catch (e) {
       handleError("media_session", e instanceof Error ? e : "Media session fetch failed");
@@ -182,10 +239,28 @@ export function useMediaSession(
       handleError("media_controls", e instanceof Error ? e : "Failed to toggle play/pause");
     }
     scheduleActionRefetch(100);
+    scheduleActionRefetch(300);
+    scheduleActionRefetch(650);
+    scheduleActionRefetch(1200);
+    scheduleActionRefetch(2000);
     triggerActivity(); // Mark user as active
   }, [clearError, handleError, scheduleActionRefetch, triggerActivity]);
 
   const next = useCallback(async () => {
+    if (futureQueueRef.current.length > 0) {
+      const upcoming = futureQueueRef.current.shift()!;
+      setMedia((prev) =>
+        prev
+          ? {
+              ...prev,
+              title: upcoming.title,
+              artist: upcoming.artist,
+              album: upcoming.album,
+            }
+          : null
+      );
+      setNextTrack(futureQueueRef.current[0] ?? null);
+    }
     try {
       const caps = await platformApi.getCapabilities();
       if (!caps.mediaControls) return;
@@ -195,10 +270,19 @@ export function useMediaSession(
       handleError("media_controls", e instanceof Error ? e : "Failed to skip next");
     }
     scheduleActionRefetch(100);
+    scheduleActionRefetch(300);
+    scheduleActionRefetch(650);
+    scheduleActionRefetch(1200);
+    scheduleActionRefetch(2000);
     triggerActivity(); // Mark user as active
   }, [clearError, handleError, scheduleActionRefetch, triggerActivity]);
 
   const previous = useCallback(async () => {
+    if (currentTrackRef.current) {
+      const curr = currentTrackRef.current;
+      futureQueueRef.current = [curr, ...futureQueueRef.current.filter((t) => t.title !== curr.title)].slice(0, 20);
+      setNextTrack(curr);
+    }
     try {
       const caps = await platformApi.getCapabilities();
       if (!caps.mediaControls) return;
@@ -208,32 +292,72 @@ export function useMediaSession(
       handleError("media_controls", e instanceof Error ? e : "Failed to go previous");
     }
     scheduleActionRefetch(100);
+    scheduleActionRefetch(300);
+    scheduleActionRefetch(650);
+    scheduleActionRefetch(1200);
+    scheduleActionRefetch(2000);
     triggerActivity(); // Mark user as active
   }, [clearError, handleError, scheduleActionRefetch, triggerActivity]);
 
   const toggleRepeat = useCallback(async () => {
+    setPlaybackInfo((prev) => {
+      const current = prev?.repeatMode ?? "none";
+      const nextMode: "none" | "list" | "track" =
+        current === "none" ? "list" : current === "list" ? "track" : "none";
+      return {
+        repeatMode: nextMode,
+        isShuffle: prev?.isShuffle ?? false,
+      };
+    });
     try {
       const caps = await platformApi.getCapabilities();
       if (!caps.mediaControls) return;
-      await platformApi.mediaToggleRepeat();
+      const res = await platformApi.mediaToggleRepeat();
+      if (res) {
+        setPlaybackInfo((prev) => ({
+          repeatMode: res as "none" | "track" | "list",
+          isShuffle: prev?.isShuffle ?? false,
+        }));
+      }
       clearError("media_controls");
     } catch (e) {
       handleError("media_controls", e instanceof Error ? e : "Failed to toggle repeat");
     }
     scheduleActionRefetch(100);
+    scheduleActionRefetch(300);
+    scheduleActionRefetch(650);
+    scheduleActionRefetch(1200);
+    scheduleActionRefetch(2000);
     triggerActivity(); // Mark user as active
   }, [clearError, handleError, scheduleActionRefetch, triggerActivity]);
 
   const toggleShuffle = useCallback(async () => {
+    setPlaybackInfo((prev) => {
+      const nextShuffle = prev ? !prev.isShuffle : true;
+      return {
+        repeatMode: prev?.repeatMode ?? "none",
+        isShuffle: nextShuffle,
+      };
+    });
     try {
       const caps = await platformApi.getCapabilities();
       if (!caps.mediaControls) return;
-      await platformApi.mediaToggleShuffle();
+      const res = await platformApi.mediaToggleShuffle();
+      if (typeof res === "boolean") {
+        setPlaybackInfo((prev) => ({
+          repeatMode: prev?.repeatMode ?? "none",
+          isShuffle: res,
+        }));
+      }
       clearError("media_controls");
     } catch (e) {
       handleError("media_controls", e instanceof Error ? e : "Failed to toggle shuffle");
     }
     scheduleActionRefetch(100);
+    scheduleActionRefetch(300);
+    scheduleActionRefetch(650);
+    scheduleActionRefetch(1200);
+    scheduleActionRefetch(2000);
     triggerActivity(); // Mark user as active
   }, [clearError, handleError, scheduleActionRefetch, triggerActivity]);
 
@@ -261,6 +385,37 @@ export function useMediaSession(
     }
     triggerActivity(); // Mark user as active
   }, [clearError, handleError, triggerActivity]);
+
+  const setTrackThumbnail = useCallback((title: string, artist: string, thumbnail: string) => {
+    const key = `${title.toLowerCase().trim()}:::${artist.toLowerCase().trim()}`;
+    const existing = trackCacheRef.current.get(key);
+    const updated: TrackItem = {
+      title,
+      artist,
+      album: existing?.album,
+      thumbnail,
+    };
+    trackCacheRef.current.set(key, updated);
+
+    if (
+      currentTrackRef.current &&
+      currentTrackRef.current.title.toLowerCase().trim() === title.toLowerCase().trim()
+    ) {
+      currentTrackRef.current.thumbnail = thumbnail;
+    }
+
+    setNextTrack((prev) => {
+      if (!prev) return null;
+      if (
+        prev.title.toLowerCase().trim() === title.toLowerCase().trim() ||
+        prev.title.startsWith("Album •") ||
+        prev.title === "Morceau suivant"
+      ) {
+        return { ...prev, thumbnail };
+      }
+      return prev;
+    });
+  }, []);
 
   // Start polling when mounted
   useEffect(() => {
@@ -314,6 +469,7 @@ export function useMediaSession(
     recentSources,
     timeline,
     playbackInfo,
+    nextTrack,
     isLoading,
     error,
     playPause,
@@ -324,5 +480,6 @@ export function useMediaSession(
     seekTo,
     pauseOtherSessions,
     refresh,
+    setTrackThumbnail,
   };
 }

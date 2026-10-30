@@ -83,10 +83,10 @@ export const platformApi = {
     return tauriInvoke("media_previous");
   },
   async mediaToggleRepeat() {
-    return tauriInvoke("media_toggle_repeat");
+    return tauriInvoke<string>("media_toggle_repeat");
   },
   async mediaToggleShuffle() {
-    return tauriInvoke("media_toggle_shuffle");
+    return tauriInvoke<boolean>("media_toggle_shuffle");
   },
   async seekMedia(positionMs: number) {
     return tauriInvoke("seek_media", { positionMs });

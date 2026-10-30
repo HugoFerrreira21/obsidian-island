@@ -273,9 +273,9 @@ export const pillDimensions = {
     borderRadius: 24,
   },
   expanded: {
-    width: 376,
-    height: 198,
-    borderRadius: 26,
+    width: 388,
+    height: 236,
+    borderRadius: 28,
   },
 } as const;
 

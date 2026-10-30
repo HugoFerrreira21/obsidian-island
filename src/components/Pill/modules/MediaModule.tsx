@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from "motion/react";
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
-import type { MediaInfo, MediaTimeline, MediaPlaybackInfo } from "../../../hooks/useMediaSession";
+import type { MediaInfo, MediaTimeline, MediaPlaybackInfo, TrackItem } from "../../../hooks/useMediaSession";
 import { useVolume } from "../../../hooks/useVolume";
 import { gpuLayerHints } from "../animations";
 
@@ -218,14 +218,16 @@ function SeekBar({ timeline, onSeek }: SeekBarProps) {
 function RepeatIcon({ mode }: { mode: "none" | "track" | "list" }) {
   return (
     <div className="relative flex items-center justify-center">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <polyline points="17 1 21 5 17 9" />
         <path d="M3 11V9a4 4 0 0 1 4-4h14" />
         <polyline points="7 23 3 19 7 15" />
         <path d="M21 13v2a4 4 0 0 1-4 4H3" />
       </svg>
       {mode === "track" && (
-        <span className="absolute text-[7px] font-bold leading-none">1</span>
+        <span className="absolute -top-1.5 -right-1.5 min-w-[11px] h-[11px] px-0.5 rounded-full bg-[#1ED760] text-black font-extrabold text-[7.5px] leading-none flex items-center justify-center shadow-sm">
+          1
+        </span>
       )}
     </div>
   );
@@ -275,6 +277,7 @@ interface MediaExpandedProps {
   recentSources?: string[];
   timeline?: MediaTimeline | null;
   playbackInfo?: MediaPlaybackInfo | null;
+  nextTrack?: TrackItem | null;
   accentColor?: string;
   thumbnail?: string | null;
   onPlayPause: () => void;
@@ -412,6 +415,7 @@ export function MediaExpanded({
   media,
   timeline,
   playbackInfo,
+  nextTrack,
   thumbnail,
   onPlayPause,
   onNext,
@@ -424,6 +428,15 @@ export function MediaExpanded({
     if (!media) return null;
     return getSourceLabel(media.appName);
   }, [media?.appName]);
+
+  const isShuffleActive = Boolean(playbackInfo?.isShuffle);
+  const isRepeatActive = Boolean(playbackInfo?.repeatMode && playbackInfo.repeatMode !== "none");
+  const repeatMode = playbackInfo?.repeatMode ?? "none";
+
+  // Prochain titre : cover, titre et artiste
+  const nextCover = nextTrack?.thumbnail || (media?.album ? thumbnail : null);
+  const nextTitle = nextTrack?.title || (media?.album ? `Album • ${media.album}` : "Morceau suivant");
+  const nextArtist = nextTrack?.artist || media?.artist || "À suivre";
 
   if (!media) {
     return (
@@ -452,9 +465,9 @@ export function MediaExpanded({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.22, ease: "easeOut" }}
       >
-        {/* Cover en GRAND (74x74px) avec spring d'éclosion */}
+        {/* Cover en GRAND (66x66px) avec spring d'éclosion */}
         <motion.div
-          className="w-[74px] h-[74px] rounded-[18px] overflow-hidden flex-shrink-0 flex items-center justify-center bg-white/[0.06] border border-white/[0.12]"
+          className="w-[66px] h-[66px] rounded-[16px] overflow-hidden flex-shrink-0 flex items-center justify-center bg-white/[0.06] border border-white/[0.12] shadow-sm"
           initial={{ scale: 0.88, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: "spring", stiffness: 360, damping: 25, delay: 0.04 }}
@@ -467,7 +480,7 @@ export function MediaExpanded({
               draggable={false}
             />
           ) : (
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="text-white/45">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="text-white/45">
               <path d="M9 18V5l12-2v13" />
               <circle cx="6" cy="18" r="3" />
               <circle cx="18" cy="16" r="3" />
@@ -479,20 +492,20 @@ export function MediaExpanded({
         <div className="flex flex-col min-w-0 flex-1 justify-center">
           <div className="flex items-center justify-between gap-1.5 min-w-0">
             <span
-              className="text-white font-semibold truncate text-[14px] tracking-tight leading-tight"
+              className="text-white font-semibold truncate text-[13.5px] tracking-tight leading-tight"
               title={media.title || undefined}
             >
               {media.title || "Titre inconnu"}
             </span>
             {sourceLabel && (
-              <span className="text-[10px] font-medium text-white/45 px-1.5 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] flex-shrink-0">
+              <span className="text-[9.5px] font-medium text-white/45 px-1.5 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] flex-shrink-0">
                 {sourceLabel}
               </span>
             )}
           </div>
 
           <span
-            className="text-white/60 text-[12px] font-medium truncate mt-0.5"
+            className="text-white/60 text-[11.5px] font-medium truncate mt-0.5"
             title={media.artist || undefined}
           >
             {media.artist || "Artiste inconnu"}
@@ -517,111 +530,181 @@ export function MediaExpanded({
         )}
       </motion.div>
 
-      {/* Row 3: Contrôles de lecture + Prochain son */}
+      {/* Row 3: Contrôles de lecture transport */}
       <motion.div
-        className="flex items-center justify-between gap-2 pt-0.5"
-        initial={{ opacity: 0, y: 6 }}
+        className="flex items-center justify-center gap-3.5 pt-0.5"
+        initial={{ opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.24, delay: 0.08, ease: "easeOut" }}
+        transition={{ duration: 0.22, delay: 0.08, ease: "easeOut" }}
       >
-        {/* Playback Transport Buttons */}
-        <div className="flex items-center gap-2" role="group" aria-label="Contrôles de lecture">
-          {/* Previous */}
+        {/* Shuffle */}
+        {onToggleShuffle && (
           <motion.button
             type="button"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-white/75 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
-            aria-label="Titre précédent"
-            whileTap={{ scale: 0.9 }}
-            onClick={onPrevious}
+            className={`relative w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+              isShuffleActive
+                ? "text-[#1ED760] bg-[#1ED760]/20 border border-[#1ED760]/40 shadow-[0_0_12px_rgba(30,215,96,0.30)]"
+                : "text-white/40 hover:text-white/85 hover:bg-white/[0.08]"
+            }`}
+            aria-label={isShuffleActive ? "Aléatoire activé" : "Activer la lecture aléatoire"}
+            title={isShuffleActive ? "Aléatoire : Activé" : "Aléatoire : Désactivé"}
+            whileHover={{ scale: 1.08 }}
+            whileTap={{ scale: 0.88 }}
+            onClick={onToggleShuffle}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M6 6h2.2v12H6V6zm3.8 6 9.2 6V6l-9.2 6z" />
-            </svg>
-          </motion.button>
-
-          {/* Play / Pause */}
-          <motion.button
-            type="button"
-            className="w-10 h-10 rounded-full bg-white text-[#0a0a0e] flex items-center justify-center cursor-pointer hover:bg-white/90 transition-colors"
-            aria-label={media.isPlaying ? "Pause" : "Lecture"}
-            whileHover={{ scale: 1.04 }}
-            whileTap={{ scale: 0.94 }}
-            onClick={onPlayPause}
-          >
-            {media.isPlaying ? (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                <rect x="6" y="5" width="4" height="14" rx="1.2" />
-                <rect x="14" y="5" width="4" height="14" rx="1.2" />
-              </svg>
-            ) : (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" className="ml-0.5">
-                <path d="M7.5 5.2v13.6c0 .8.9 1.3 1.5.9l10.6-6.8c.6-.4.6-1.4 0-1.8L9 4.3c-.6-.4-1.5.1-1.5.9z" />
-              </svg>
+            <ShuffleIcon />
+            {isShuffleActive && (
+              <span className="absolute bottom-0.5 w-1 h-1 rounded-full bg-[#1ED760] shadow-[0_0_4px_#1ED760]" />
             )}
           </motion.button>
+        )}
 
-          {/* Next */}
-          <motion.button
-            type="button"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-white/75 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
-            aria-label="Titre suivant"
-            whileTap={{ scale: 0.9 }}
-            onClick={onNext}
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M5 18l9.2-6L5 6v12zm10.8-12v12H18V6h-2.2z" />
-            </svg>
-          </motion.button>
-
-          {/* Shuffle (if supported) */}
-          {onToggleShuffle && (
-            <motion.button
-              type="button"
-              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
-                playbackInfo?.isShuffle
-                  ? "text-white bg-white/[0.15]"
-                  : "text-white/40 hover:text-white/80"
-              }`}
-              aria-label={playbackInfo?.isShuffle ? "Désactiver l'aléatoire" : "Activer l'aléatoire"}
-              whileTap={{ scale: 0.9 }}
-              onClick={onToggleShuffle}
-            >
-              <ShuffleIcon />
-            </motion.button>
-          )}
-
-          {/* Repeat (if supported) */}
-          {onToggleRepeat && (
-            <motion.button
-              type="button"
-              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
-                playbackInfo?.repeatMode && playbackInfo.repeatMode !== "none"
-                  ? "text-white bg-white/[0.15]"
-                  : "text-white/40 hover:text-white/80"
-              }`}
-              aria-label={`Répéter: ${playbackInfo?.repeatMode || "aucun"}`}
-              whileTap={{ scale: 0.9 }}
-              onClick={onToggleRepeat}
-            >
-              <RepeatIcon mode={playbackInfo?.repeatMode || "none"} />
-            </motion.button>
-          )}
-        </div>
-
-        {/* Prochain son : Bouton / Pilule interactif pour passer au titre suivant */}
+        {/* Previous */}
         <motion.button
           type="button"
-          onClick={onNext}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.09] text-white/75 hover:text-white transition-colors cursor-pointer text-[11px] font-medium"
-          title="Passer au prochain morceau"
-          whileTap={{ scale: 0.95 }}
+          className="w-8 h-8 rounded-full flex items-center justify-center text-white/75 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+          aria-label="Titre précédent"
+          whileHover={{ scale: 1.06 }}
+          whileTap={{ scale: 0.9 }}
+          onClick={onPrevious}
         >
-          <span className="text-[10px] text-white/40 font-normal">Suivant :</span>
-          <span className="truncate max-w-[100px]">Titre suivant</span>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" className="text-white/60">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6 6h2.2v12H6V6zm3.8 6 9.2 6V6l-9.2 6z" />
+          </svg>
+        </motion.button>
+
+        {/* Play / Pause */}
+        <motion.button
+          type="button"
+          className="w-10 h-10 rounded-full bg-white text-[#0a0a0e] flex items-center justify-center cursor-pointer hover:bg-white/90 transition-colors shadow-sm"
+          aria-label={media.isPlaying ? "Pause" : "Lecture"}
+          whileHover={{ scale: 1.05 }}
+          whileTap={{ scale: 0.93 }}
+          onClick={onPlayPause}
+        >
+          {media.isPlaying ? (
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="5" width="4" height="14" rx="1.2" />
+              <rect x="14" y="5" width="4" height="14" rx="1.2" />
+            </svg>
+          ) : (
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" className="ml-0.5">
+              <path d="M7.5 5.2v13.6c0 .8.9 1.3 1.5.9l10.6-6.8c.6-.4.6-1.4 0-1.8L9 4.3c-.6-.4-1.5.1-1.5.9z" />
+            </svg>
+          )}
+        </motion.button>
+
+        {/* Next */}
+        <motion.button
+          type="button"
+          className="w-8 h-8 rounded-full flex items-center justify-center text-white/75 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+          aria-label="Titre suivant"
+          whileHover={{ scale: 1.06 }}
+          whileTap={{ scale: 0.9 }}
+          onClick={onNext}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
             <path d="M5 18l9.2-6L5 6v12zm10.8-12v12H18V6h-2.2z" />
           </svg>
         </motion.button>
+
+        {/* Repeat */}
+        {onToggleRepeat && (
+          <motion.button
+            type="button"
+            className={`relative w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+              isRepeatActive
+                ? "text-[#1ED760] bg-[#1ED760]/20 border border-[#1ED760]/40 shadow-[0_0_12px_rgba(30,215,96,0.30)]"
+                : "text-white/40 hover:text-white/85 hover:bg-white/[0.08]"
+            }`}
+            aria-label={`Répéter: ${
+              repeatMode === "track"
+                ? "Ce titre en boucle"
+                : repeatMode === "list"
+                ? "Toute la liste"
+                : "Désactivé"
+            }`}
+            title={`Répéter: ${
+              repeatMode === "track"
+                ? "Ce titre en boucle"
+                : repeatMode === "list"
+                ? "Toute la liste"
+                : "Désactivé"
+            }`}
+            whileHover={{ scale: 1.08 }}
+            whileTap={{ scale: 0.88 }}
+            onClick={onToggleRepeat}
+          >
+            <RepeatIcon mode={repeatMode} />
+            {isRepeatActive && (
+              <span className="absolute bottom-0.5 w-1 h-1 rounded-full bg-[#1ED760] shadow-[0_0_4px_#1ED760]" />
+            )}
+          </motion.button>
+        )}
+      </motion.div>
+
+      {/* Row 4: Carte interactive Prochain son (avec cover + titre) */}
+      <motion.div
+        onClick={onNext}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onNext();
+          }
+        }}
+        title="Cliquer pour lancer le morceau suivant"
+        className="group flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] active:bg-white/[0.13] border border-white/[0.07] hover:border-white/[0.14] transition-all cursor-pointer"
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, delay: 0.11, ease: "easeOut" }}
+        whileHover={{ scale: 1.01 }}
+        whileTap={{ scale: 0.98 }}
+      >
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          {/* Cover du prochain son */}
+          <div className="relative w-7 h-7 rounded-[7px] overflow-hidden bg-white/[0.08] border border-white/[0.12] flex items-center justify-center flex-shrink-0 shadow-sm">
+            {nextCover ? (
+              <img
+                src={nextCover}
+                alt={nextTitle}
+                className="w-full h-full object-cover"
+                draggable={false}
+              />
+            ) : (
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-white/45">
+                <path d="M9 18V5l12-2v13" />
+                <circle cx="6" cy="18" r="3" />
+                <circle cx="18" cy="16" r="3" />
+              </svg>
+            )}
+            <div className="absolute inset-0 bg-black/15 group-hover:bg-transparent transition-colors" />
+          </div>
+
+          {/* Titre et artiste du prochain son */}
+          <div className="flex flex-col min-w-0 flex-1 justify-center">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[9px] uppercase tracking-wider font-semibold text-white/40 group-hover:text-white/60 transition-colors">
+                À suivre
+              </span>
+            </div>
+            <span
+              className="text-[11.5px] font-medium text-white/90 group-hover:text-white truncate leading-tight transition-colors"
+              title={`${nextTitle} • ${nextArtist}`}
+            >
+              {nextTitle}
+            </span>
+          </div>
+        </div>
+
+        {/* Action passer avec chevron */}
+        <div className="flex items-center gap-1 text-white/40 group-hover:text-white transition-colors flex-shrink-0 pr-1">
+          <span className="text-[10px] font-medium">Passer</span>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M5 18l9.2-6L5 6v12zm10.8-12v12H18V6h-2.2z" />
+          </svg>
+        </div>
       </motion.div>
     </div>
   );
