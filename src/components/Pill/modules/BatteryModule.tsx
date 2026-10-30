@@ -3,7 +3,7 @@ import type { BatteryInfo } from "../../../hooks/useBattery";
 import { idleSlotAnimations } from "../animations";
 
 // =============================================================================
-// Battery Indicator (idle pill — compact icon only, hover shows %)
+// Battery Indicator (idle pill â€” compact icon only, hover shows %)
 // =============================================================================
 
 interface BatteryIndicatorProps {
@@ -33,7 +33,7 @@ function BatteryIcon({ battery, isLow, isCritical }: Omit<BatteryIndicatorProps,
       <rect x="16.5" y="3" width="2.5" height="5" rx="1" fill={color} opacity={0.5} />
       {/* Fill level */}
       <rect x="2" y="2" width={fillWidth} height="7" rx="1" fill={color} />
-      {/* Charging bolt — thick, high-contrast */}
+      {/* Charging bolt â€” thick, high-contrast */}
       {battery.isCharging && (
         <g>
           {/* Dark outline for contrast */}
@@ -77,13 +77,9 @@ export function BatteryIndicator({ battery, isLow, isCritical, showPercent = fal
       <AnimatePresence>
         {isCritical && (
           <motion.div
-            className="absolute inset-0 rounded-full pointer-events-none"
+            className="absolute inset-0 rounded-full pointer-events-none bg-red-500/20"
             animate={{
-              boxShadow: [
-                "0 0 0 0 rgba(239, 68, 68, 0.3)",
-                "0 0 8px 2px rgba(239, 68, 68, 0.15)",
-                "0 0 0 0 rgba(239, 68, 68, 0.3)",
-              ],
+              opacity: [0.2, 0.6, 0.2],
             }}
             transition={{ duration: 2, repeat: Infinity }}
           />
@@ -92,7 +88,7 @@ export function BatteryIndicator({ battery, isLow, isCritical, showPercent = fal
 
       <BatteryIcon battery={battery} isLow={isLow} isCritical={isCritical} />
 
-      {/* Percentage text — fades in on hover (pill has already widened by then) */}
+      {/* Percentage text â€” fades in on hover (pill has already widened by then) */}
       <AnimatePresence>
         {showPercent && (
           <motion.span

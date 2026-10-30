@@ -312,7 +312,7 @@ function ToggleSwitch({ enabled, onToggle, label, description }: ToggleSwitchPro
         {...microInteractions.button}
       >
         <motion.div
-          className="w-3 h-3 rounded-full bg-white shadow-sm"
+          className="w-3 h-3 rounded-full bg-white"
           animate={{ x: enabled ? 20 : 0 }}
           transition={{ type: "spring", stiffness: 500, damping: 30 }}
         />
@@ -632,7 +632,7 @@ export function QuickSettings({
         <div className="flex flex-col gap-1 rounded-lg bg-white/5 p-2">
           <span className="text-white/85 text-[11px] uppercase tracking-wider">Layout</span>
           <div className="grid grid-cols-2 gap-1">
-            {(["timer", "media", "notifications", "settings", "prism", "productivity"] as const).map((tabId) => (
+            {(["media", "notifications", "settings", "prism", "productivity"] as const).map((tabId) => (
               <button
                 key={tabId}
                 type="button"
@@ -687,7 +687,7 @@ export function QuickSettings({
             onClick={() =>
               onLayoutChange({
                 visible_tabs: {
-                  timer: true,
+                  timer: false,
                   media: true,
                   notifications: true,
                   settings: true,

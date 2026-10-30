@@ -12,7 +12,7 @@ export interface AppearanceSettings {
 }
 
 export const APPEARANCE_DEFAULTS: AppearanceSettings = {
-  mode: "island",
+  mode: "notch",
   opacity: 94,
   accentColor: "#EB0028",
   useAlbumAccent: true,

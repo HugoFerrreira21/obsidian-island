@@ -57,19 +57,9 @@ export function StateIndicators({ states, position = "right" }: StateIndicatorsP
           animate={{ 
             scale: 1, 
             opacity: 0.8,
-            // Pulse for alert states
-            ...(state.type === "timer_alert" && {
-              boxShadow: [
-                "0 0 0 0 rgba(239, 68, 68, 0.4)",
-                "0 0 0 4px rgba(239, 68, 68, 0)",
-              ],
-            }),
           }}
           transition={{
             delay: index * 0.05,
-            ...(state.type === "timer_alert" && {
-              boxShadow: { duration: 1, repeat: Infinity },
-            }),
           }}
         />
       ))}
@@ -182,9 +172,6 @@ export function TimerMiniProgress({ progress, width, height }: TimerMiniProgress
         strokeLinecap="round"
         strokeDasharray={perimeter}
         strokeDashoffset={dashOffset}
-        style={{
-          filter: "drop-shadow(0 0 2px rgba(34, 197, 94, 0.3))",
-        }}
       />
     </motion.svg>
   );

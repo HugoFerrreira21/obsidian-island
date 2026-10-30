@@ -229,31 +229,36 @@ export const pillDimensions = {
     borderRadius: 17,
   },
   hover: {
-    width: 172,
-    height: 38,
-    borderRadius: 19,
+    width: 140,
+    height: 34,
+    borderRadius: 17,
   },
-  // Hover with battery (icon + % text visible on hover)
+  // Hover with battery (same stable dimensions as idle)
   hoverWithBattery: {
-    width: 200,
-    height: 38,
-    borderRadius: 19,
+    width: 168,
+    height: 34,
+    borderRadius: 17,
   },
   // Wider hover state when notifications are present
   hoverWithNotifications: {
-    width: 204,
-    height: 38,
-    borderRadius: 19,
+    width: 190,
+    height: 34,
+    borderRadius: 17,
   },
   // Battery + notifications both present on hover
   hoverWithBatteryAndNotifications: {
-    width: 236,
-    height: 38,
-    borderRadius: 19,
+    width: 216,
+    height: 34,
+    borderRadius: 17,
+  },
+  notification: {
+    width: 356,
+    height: 78,
+    borderRadius: 24,
   },
   expanded: {
-    width: 384,
-    height: 330,
+    width: 376,
+    height: 198,
     borderRadius: 26,
   },
 } as const;
@@ -319,7 +324,7 @@ export const bootAnimationDuration = {
 
 // Single source of truth: target dimensions + blur/shadow for current interaction state.
 // Use this in one place so hover/expanded/unhover logic stays simple and animations stay smooth.
-export type PillVisualState = "idle" | "hover" | "expanded";
+export type PillVisualState = "idle" | "hover" | "notification" | "expanded";
 
 export function getPillTargetStyle(
   state: PillVisualState,
@@ -331,26 +336,29 @@ export function getPillTargetStyle(
 ): { width: number; height: number; borderRadius: number; blur: number; shadow: number } {
   if (state === "expanded") {
     const d = pillDimensions.expanded;
-    return { ...d, blur: 20, shadow: 0.35 };
+    return { ...d, blur: 20, shadow: 0 };
   }
 
-  const isHover = state === "hover";
-  const base = isHover ? pillDimensions.hover : pillDimensions.idle;
+  if (state === "notification") {
+    const d = pillDimensions.notification;
+    return { ...d, blur: 18, shadow: 0 };
+  }
 
-  // Compute extra width needed for each active indicator
+  const base = pillDimensions.idle;
+
+  // Compute extra width needed for each active indicator (stable across idle and hover)
   let extraWidth = 0;
   if (options.hasMedia) extraWidth += 32;
-  if (options.hasBattery) extraWidth += isHover ? 40 : 28;
-  if (options.hasNotifications) extraWidth += isHover ? 40 : 50;
-  // When both battery and notifications share the right slot, reduce for shared gap space
-  if (options.hasBattery && options.hasNotifications && !isHover) extraWidth -= 2;
+  if (options.hasBattery) extraWidth += 28;
+  if (options.hasNotifications) extraWidth += 50;
+  if (options.hasBattery && options.hasNotifications) extraWidth -= 2;
 
   return {
     width: base.width + extraWidth,
     height: base.height,
     borderRadius: base.borderRadius,
-    blur: isHover ? 14 : 10,
-    shadow: isHover ? 0.25 : 0.2,
+    blur: 14,
+    shadow: 0,
   };
 }
 

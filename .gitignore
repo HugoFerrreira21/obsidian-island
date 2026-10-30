@@ -33,3 +33,4 @@ Thumbs.db
 # Local overrides
 *.local
 fluent-flyout-repo/
+*.exe

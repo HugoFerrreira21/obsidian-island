@@ -226,21 +226,23 @@ export function usePillState(): UsePillStateReturn {
 
     const currentState = interactionStateRef.current;
     
-    if (currentState === "hover" || currentState === "expanded") {
-      const delay = currentState === "expanded" ? EXIT_DELAY_MS * 3 : EXIT_DELAY_MS;
-      
+    // Only transition from hover to idle when mouse leaves.
+    // Never collapse an expanded panel on mouseleave.
+    if (currentState === "hover") {
       exitTimeoutRef.current = setTimeout(() => {
-        const s = interactionStateRef.current;
-        if (s === "hover" || s === "expanded") {
+        if (interactionStateRef.current === "hover") {
           setInteractionState("idle");
         }
-      }, delay);
+      }, EXIT_DELAY_MS);
     }
   }, []);
 
   const handleClick = useCallback(() => {
-    if (interactionStateRef.current === "hover") {
+    const s = interactionStateRef.current;
+    if (s === "idle" || s === "hover") {
       setInteractionState("expanded");
+    } else if (s === "expanded") {
+      setInteractionState("idle");
     }
   }, []);
 

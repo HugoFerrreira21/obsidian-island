@@ -58,9 +58,6 @@ export function TimerProgressRing({
           stroke: isAlert ? "#ef4444" : "#22c55e",
         }}
         transition={{ duration: 0.3 }}
-        style={{
-          filter: isAlert ? "drop-shadow(0 0 4px rgba(239, 68, 68, 0.5))" : undefined,
-        }}
       />
     </svg>
   );
@@ -91,7 +88,6 @@ export function TimerCompact({ timer, formatTime, progress }: TimerCompactProps)
         className="text-[13px] font-medium tabular-nums"
         style={{ 
           color: timer.isComplete ? "#ef4444" : "#ffffff",
-          textShadow: timer.isComplete ? "0 0 8px rgba(239, 68, 68, 0.5)" : undefined,
         }}
       >
         {timer.isComplete ? "Done!" : formatTime(timer.remainingSeconds)}
@@ -121,10 +117,7 @@ export function TimerAlert({ label, onDismiss }: TimerAlertProps) {
       <motion.div
         className="w-10 h-10 rounded-full border-2 border-red-500 flex items-center justify-center"
         animate={{
-          boxShadow: [
-            "0 0 0 0 rgba(239, 68, 68, 0.4)",
-            "0 0 0 6px rgba(239, 68, 68, 0)",
-          ],
+          scale: [1, 1.05, 1],
         }}
         transition={{
           duration: 1.5,
@@ -132,7 +125,7 @@ export function TimerAlert({ label, onDismiss }: TimerAlertProps) {
           ease: "easeOut",
         }}
       >
-        <span className="text-base">⏰</span>
+        <span className="text-base">â°</span>
       </motion.div>
       
       <span className="text-white font-semibold text-[13px]">{label}</span>

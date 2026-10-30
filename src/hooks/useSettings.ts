@@ -53,7 +53,7 @@ export interface AppSettings {
 
 export const SETTINGS_DEFAULTS: AppSettings = {
   appearance: {
-    mode: "island",
+    mode: "notch",
     opacity: 94,
     accent_color: "#EB0028",
     use_album_accent: true,
@@ -63,7 +63,7 @@ export const SETTINGS_DEFAULTS: AppSettings = {
     reduced_motion_override: "system",
   },
   behavior: {
-    launch_at_startup: false,
+    launch_at_startup: true,
     pause_other_sessions: false,
   },
   timer: {

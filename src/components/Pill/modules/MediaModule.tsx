@@ -1,34 +1,36 @@
 import { motion } from "motion/react";
-import { useState, useCallback, useRef, useMemo } from "react";
+import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import type { MediaInfo, MediaTimeline, MediaPlaybackInfo } from "../../../hooks/useMediaSession";
-import { microInteractions, gpuLayerHints } from "../animations";
+import { useVolume } from "../../../hooks/useVolume";
+import { gpuLayerHints } from "../animations";
 
 // =============================================================================
-// Media Playing Indicator (animated bars for idle/hover)
+// Media Playing Indicator (animated waveform bars for idle & expanded)
 // =============================================================================
 
 interface MediaIndicatorProps {
   isPlaying: boolean;
+  color?: string;
 }
 
-export function MediaIndicator({ isPlaying }: MediaIndicatorProps) {
+export function MediaIndicator({ isPlaying, color = "#5839F2" }: MediaIndicatorProps) {
   return (
-    <div className="flex items-end gap-[2px] h-[13px] px-0.5" style={gpuLayerHints.transform}>
-      {[0, 1, 2, 3].map(i => (
+    <div className="flex items-end gap-[2.5px] h-[14px] px-0.5" style={gpuLayerHints.transform}>
+      {[0, 1, 2, 3].map((i) => (
         <motion.div
           key={i}
-          className="w-[2.5px] bg-[#30d158] rounded-full"
+          className="w-[2.5px] rounded-full"
           style={{
-            boxShadow: "0 0 6px rgba(48, 209, 88, 0.5)",
-            ...gpuLayerHints.transform
+            backgroundColor: color,
+            ...gpuLayerHints.transform,
           }}
           animate={{
             height: isPlaying
               ? [
                   `${4 + (i % 2) * 3}px`,
-                  `${12 - (i % 3) * 2}px`,
+                  `${13 - (i % 3) * 2}px`,
                   `${6 + (i % 2) * 4}px`,
-                  `${13 - (i % 2) * 3}px`,
+                  `${14 - (i % 2) * 3}px`,
                   `${4 + (i % 2) * 3}px`,
                 ]
               : "3px",
@@ -56,51 +58,44 @@ interface MediaCompactProps {
 
 export function MediaCompact({ media, onPlayPause }: MediaCompactProps) {
   return (
-    <div
-      className="flex items-center gap-2 px-1 cursor-pointer"
-      onClick={onPlayPause}
-    >
+    <div className="flex items-center gap-2 px-1 cursor-pointer" onClick={onPlayPause}>
       <MediaIndicator isPlaying={media.isPlaying} />
       <span className="text-[12px] text-white/90 truncate max-w-[80px]">
-        {media.title || "Unknown"}
+        {media.title || "Inconnu"}
       </span>
     </div>
   );
 }
 
 // =============================================================================
-// Seekbar Component
+// Seekbar Component (Apple iOS Dynamic Island Inline Style)
 // =============================================================================
 
-// Cache for formatted times to avoid repeated calculations
 const timeCache = new Map<number, string>();
 const MAX_TIME_CACHE_SIZE = 100;
 
 function formatTime(ms: number): string {
   const cached = timeCache.get(ms);
   if (cached) return cached;
-  
-  const totalSeconds = Math.floor(ms / 1000);
+
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   const result = `${minutes}:${seconds.toString().padStart(2, "0")}`;
-  
-  // Limit cache size
+
   if (timeCache.size > MAX_TIME_CACHE_SIZE) {
     timeCache.clear();
   }
   timeCache.set(ms, result);
-  
   return result;
 }
 
 interface SeekBarProps {
   timeline: MediaTimeline;
-  accentColor?: string;
   onSeek: (positionMs: number) => void;
 }
 
-function SeekBar({ timeline, accentColor, onSeek }: SeekBarProps) {
+function SeekBar({ timeline, onSeek }: SeekBarProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [dragPosition, setDragPosition] = useState(0);
   const barRef = useRef<HTMLDivElement>(null);
@@ -108,7 +103,7 @@ function SeekBar({ timeline, accentColor, onSeek }: SeekBarProps) {
   const progress = isDragging
     ? dragPosition
     : timeline.durationMs > 0
-    ? timeline.positionMs / timeline.durationMs
+    ? Math.max(0, Math.min(1, timeline.positionMs / timeline.durationMs))
     : 0;
 
   const handlePointerDown = useCallback(
@@ -140,9 +135,7 @@ function SeekBar({ timeline, accentColor, onSeek }: SeekBarProps) {
     onSeek(dragPosition * timeline.durationMs);
   }, [isDragging, dragPosition, timeline.durationMs, onSeek]);
 
-  const displayPosition = isDragging
-    ? dragPosition * timeline.durationMs
-    : timeline.positionMs;
+  const displayPosition = isDragging ? dragPosition * timeline.durationMs : timeline.positionMs;
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -173,12 +166,16 @@ function SeekBar({ timeline, accentColor, onSeek }: SeekBarProps) {
   );
 
   return (
-    <div className="flex flex-col gap-1 w-full px-1">
+    <div className="flex items-center gap-2.5 w-full px-0.5 select-none">
+      <span className="text-[11px] font-medium text-white/45 tabular-nums w-8 text-left">
+        {formatTime(displayPosition)}
+      </span>
+
       <div
         ref={barRef}
-        className="relative h-1.5 bg-white/15 rounded-full cursor-pointer group"
+        className="relative flex-1 h-[5px] bg-white/[0.14] hover:h-[7px] rounded-full cursor-pointer group transition-all"
         role="slider"
-        aria-label="Seek"
+        aria-label="Position de lecture"
         aria-valuemin={0}
         aria-valuemax={timeline.durationMs}
         aria-valuenow={displayPosition}
@@ -191,92 +188,85 @@ function SeekBar({ timeline, accentColor, onSeek }: SeekBarProps) {
         style={gpuLayerHints.transform}
       >
         <div
-          className="absolute left-0 top-0 h-full rounded-full transition-[width] duration-100"
+          className="absolute left-0 top-0 h-full bg-white/90 rounded-full transition-[width] duration-100"
           style={{
             width: `${progress * 100}%`,
-            backgroundColor: accentColor || "#3B82F6",
           }}
         />
-        {/* Drag handle — visible on hover/drag */}
         {timeline.canSeek && (
           <div
-            className="absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+            className="absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
             style={{
-              left: `calc(${progress * 100}% - 6px)`,
-              backgroundColor: accentColor || "#3B82F6",
+              left: `calc(${progress * 100}% - 5px)`,
               opacity: isDragging ? 1 : undefined,
             }}
           />
         )}
       </div>
-      <div className="flex justify-between text-[10px] text-white/50">
-        <span>{formatTime(displayPosition)}</span>
-        <span>{formatTime(timeline.durationMs)}</span>
-      </div>
+
+      <span className="text-[11px] font-medium text-white/45 tabular-nums w-8 text-right">
+        {formatTime(timeline.durationMs)}
+      </span>
     </div>
   );
 }
 
 // =============================================================================
-// Repeat & Shuffle Icons
+// Crisp Apple-style Transport Icons
 // =============================================================================
 
 function RepeatIcon({ mode }: { mode: "none" | "track" | "list" }) {
-  if (mode === "track") {
-    return (
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/>
-        <text x="12" y="15" textAnchor="middle" fontSize="8" fill="currentColor">1</text>
-      </svg>
-    );
-  }
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/>
-    </svg>
+    <div className="relative flex items-center justify-center">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="17 1 21 5 17 9" />
+        <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+        <polyline points="7 23 3 19 7 15" />
+        <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+      </svg>
+      {mode === "track" && (
+        <span className="absolute text-[7px] font-bold leading-none">1</span>
+      )}
+    </div>
   );
 }
 
 function ShuffleIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="16 3 21 3 21 8" />
+      <line x1="4" y1="20" x2="21" y2="3" />
+      <polyline points="21 16 21 21 16 21" />
+      <line x1="15" y1="15" x2="21" y2="21" />
+      <line x1="4" y1="4" x2="9" y2="9" />
     </svg>
   );
 }
 
 // =============================================================================
-// Media Expanded View (full controls)
+// Media Expanded View (Apple Dynamic Island Now Playing)
 // =============================================================================
 
-// Cache for source labels to avoid repeated string operations
 const sourceLabelCache = new Map<string, string | null>();
-const MAX_SOURCE_CACHE_SIZE = 50;
 
-/** Derive a short source label from raw app/source ID to avoid wrapping long strings */
 function getSourceLabel(appName: string | undefined): string | null {
   if (!appName?.trim()) return null;
-  
   const cached = sourceLabelCache.get(appName);
   if (cached !== undefined) return cached;
-  
+
   const lower = appName.toLowerCase();
   let result: string | null;
-  
   if (lower.includes("youtube")) result = "YouTube";
   else if (lower.includes("spotify")) result = "Spotify";
+  else if (lower.includes("apple") || lower.includes("itunes")) result = "Apple Music";
   else if (lower.includes("chrome")) result = "Chrome";
   else if (lower.includes("firefox")) result = "Firefox";
   else if (lower.includes("edge")) result = "Edge";
   else if (lower.includes("vlc")) result = "VLC";
-  else result = appName.length > 18 ? `${appName.slice(0, 18)}…` : appName;
-  
-  // Limit cache size
-  if (sourceLabelCache.size > MAX_SOURCE_CACHE_SIZE) {
-    sourceLabelCache.clear();
-  }
+  else result = appName.length > 16 ? `${appName.slice(0, 16)}…` : appName;
+
+  if (sourceLabelCache.size > 50) sourceLabelCache.clear();
   sourceLabelCache.set(appName, result);
-  
   return result;
 }
 
@@ -286,6 +276,7 @@ interface MediaExpandedProps {
   timeline?: MediaTimeline | null;
   playbackInfo?: MediaPlaybackInfo | null;
   accentColor?: string;
+  thumbnail?: string | null;
   onPlayPause: () => void;
   onNext: () => void;
   onPrevious: () => void;
@@ -295,21 +286,109 @@ interface MediaExpandedProps {
   onSeek?: (positionMs: number) => void;
 }
 
+function VolumeInlineControl() {
+  const { volume, setVolume, toggleMute } = useVolume(2000);
+  const [localLevel, setLocalLevel] = useState(volume.level);
+  const [isDragging, setIsDragging] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isDragging) {
+      setLocalLevel(volume.level);
+    }
+  }, [volume.level, isDragging]);
+
+  const updateFromPointer = useCallback((e: React.PointerEvent) => {
+    if (!barRef.current) return;
+    const rect = barRef.current.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const newVol = Math.round(ratio * 100);
+    setLocalLevel(newVol);
+    void setVolume(newVol);
+  }, [setVolume]);
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    setIsDragging(true);
+    barRef.current?.setPointerCapture(e.pointerId);
+    updateFromPointer(e);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!isDragging) return;
+    updateFromPointer(e);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent) => {
+    if (!isDragging) return;
+    setIsDragging(false);
+    barRef.current?.releasePointerCapture(e.pointerId);
+  };
+
+  return (
+    <div className="flex items-center gap-2 w-full mt-1.5 select-none" title="Volume du son">
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          void toggleMute();
+        }}
+        className="w-5 h-5 flex items-center justify-center text-white/50 hover:text-white transition-colors cursor-pointer flex-shrink-0"
+        aria-label={volume.isMuted ? "Activer le son" : "Couper le son"}
+      >
+        {volume.isMuted || localLevel === 0 ? (
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="1" y1="1" x2="23" y2="23" />
+            <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6" />
+            <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23" />
+            <line x1="12" y1="19" x2="12" y2="23" />
+            <line x1="8" y1="23" x2="16" y2="23" />
+          </svg>
+        ) : localLevel < 50 ? (
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          </svg>
+        ) : (
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+        )}
+      </button>
+
+      <div
+        ref={barRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        className="relative flex-1 h-[4px] hover:h-[6px] bg-white/[0.12] rounded-full cursor-pointer transition-all group"
+      >
+        <div
+          className="h-full bg-white/75 group-hover:bg-white rounded-full transition-[width] duration-75"
+          style={{ width: `${volume.isMuted ? 0 : localLevel}%` }}
+        />
+      </div>
+
+      <span className="text-[10px] font-medium text-white/45 tabular-nums w-6 text-right">
+        {volume.isMuted ? "0%" : `${localLevel}%`}
+      </span>
+    </div>
+  );
+}
+
 export function MediaExpanded({
   media,
-  recentSources = [],
   timeline,
   playbackInfo,
-  accentColor,
+  thumbnail,
   onPlayPause,
   onNext,
   onPrevious,
   onToggleRepeat,
   onToggleShuffle,
-  onPauseOthers,
   onSeek,
 }: MediaExpandedProps) {
-  // Memoize source label to avoid recalculation
   const sourceLabel = useMemo(() => {
     if (!media) return null;
     return getSourceLabel(media.appName);
@@ -317,200 +396,182 @@ export function MediaExpanded({
 
   if (!media) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2 py-4">
-        <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center">
-          <span className="text-2xl opacity-50">🎵</span>
+      <div className="flex flex-col items-center justify-center h-full py-4 text-center select-none">
+        <div className="w-10 h-10 rounded-2xl bg-white/[0.06] border border-white/[0.09] flex items-center justify-center text-white/45 mb-2">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 18V5l12-2v13" />
+            <circle cx="6" cy="18" r="3" />
+            <circle cx="18" cy="16" r="3" />
+          </svg>
         </div>
-        <span className="text-white/80 text-[13px]">No media playing</span>
-        <span className="text-white/60 text-[12px]">
-          Play something in Spotify, YouTube, etc.
+        <span className="text-white/85 text-[12.5px] font-medium">Aucune lecture en cours</span>
+        <span className="text-white/45 text-[10.5px] mt-0.5">
+          Lancez un titre sur Spotify, YouTube ou votre lecteur
         </span>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-3 py-1">
-      {/* Now Playing Info */}
+    <div className="relative flex flex-col justify-between h-full select-none pt-0.5">
+      {/* Row 1: Grand Album Cover + Metadata + Contrôle du son */}
       <div className="flex items-center gap-3">
-        {/* Album art placeholder */}
-        <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-blue-500/30 to-purple-500/30 flex items-center justify-center flex-shrink-0">
-          <span className="text-xl">🎵</span>
+        {/* Cover en GRAND (74x74px) */}
+        <div className="w-[74px] h-[74px] rounded-[18px] overflow-hidden flex-shrink-0 flex items-center justify-center bg-white/[0.06] border border-white/[0.12]">
+          {thumbnail ? (
+            <img
+              src={thumbnail}
+              alt={media.title || "Pochette"}
+              className="w-full h-full object-cover"
+              draggable={false}
+            />
+          ) : (
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="text-white/45">
+              <path d="M9 18V5l12-2v13" />
+              <circle cx="6" cy="18" r="3" />
+              <circle cx="18" cy="16" r="3" />
+            </svg>
+          )}
         </div>
 
-        {/* Track info - single line each, source one line */}
-        <div className="flex flex-col min-w-0 flex-1">
+        {/* Titre, Artiste & Contrôle Volume */}
+        <div className="flex flex-col min-w-0 flex-1 justify-center">
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <span
+              className="text-white font-semibold truncate text-[14px] tracking-tight leading-tight"
+              title={media.title || undefined}
+            >
+              {media.title || "Titre inconnu"}
+            </span>
+            {sourceLabel && (
+              <span className="text-[10px] font-medium text-white/45 px-1.5 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] flex-shrink-0">
+                {sourceLabel}
+              </span>
+            )}
+          </div>
+
           <span
-            className="text-white font-medium truncate text-pill-md"
-            title={media.title || undefined}
-          >
-            {media.title || "Unknown Track"}
-          </span>
-          <span
-            className="text-pill-muted text-pill-base truncate"
+            className="text-white/60 text-[12px] font-medium truncate mt-0.5"
             title={media.artist || undefined}
           >
-            {media.artist || "Unknown Artist"}
+            {media.artist || "Artiste inconnu"}
           </span>
-          {sourceLabel && (
-            <span
-              className="text-white/70 text-pill-base truncate mt-pill-xs"
-              title={sourceLabel}
-            >
-              via {sourceLabel}
-            </span>
-          )}
+
+          {/* Volume slider inline */}
+          <VolumeInlineControl />
         </div>
-
-        {/* Playing indicator */}
-        <MediaIndicator isPlaying={media.isPlaying} />
       </div>
 
-      {/* Seekbar */}
-      {timeline && timeline.durationMs > 0 && onSeek && (
-        <SeekBar
-          timeline={timeline}
-          accentColor={accentColor}
-          onSeek={onSeek}
-        />
-      )}
-
-      {/* Controls */}
-      <div className="flex items-center justify-center gap-2" role="group" aria-label="Media playback controls">
-        {/* Shuffle */}
-        {onToggleShuffle && (
-          <motion.button
-            className="w-7 h-7 rounded-full flex items-center justify-center"
-            aria-label={playbackInfo?.isShuffle ? "Disable shuffle" : "Enable shuffle"}
-            style={{
-              color: playbackInfo?.isShuffle ? (accentColor || "#3B82F6") : "rgba(255,255,255,0.5)",
-            }}
-            whileHover={microInteractions.icon.whileHover}
-            whileTap={microInteractions.icon.whileTap}
-            transition={microInteractions.icon.transition}
-            onClick={onToggleShuffle}
-          >
-            <ShuffleIcon />
-          </motion.button>
-        )}
-
-        {/* Previous */}
-        <motion.button
-          className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-white"
-          aria-label="Previous track"
-          whileHover={microInteractions.icon.whileHover}
-          whileTap={microInteractions.icon.whileTap}
-          style={{ backgroundColor: "rgba(255, 255, 255, 0.1)" }}
-          transition={microInteractions.icon.transition}
-          onClick={onPrevious}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              onPrevious();
-            }
-          }}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M6 6h2v12H6V6zm3.5 6 8.5 6V6l-8.5 6z"/>
-          </svg>
-        </motion.button>
-
-        {/* Play/Pause */}
-        <motion.button
-          className="w-12 h-12 rounded-full flex items-center justify-center text-white"
-          aria-label={media.isPlaying ? "Pause playback" : "Play playback"}
-          style={{ backgroundColor: accentColor ? `${accentColor}40` : "rgba(255, 255, 255, 0.2)" }}
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
-          onClick={onPlayPause}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              onPlayPause();
-            }
-          }}
-        >
-          {media.isPlaying ? (
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/>
-            </svg>
-          ) : (
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M8 5v14l11-7L8 5z"/>
-            </svg>
-          )}
-        </motion.button>
-
-        {/* Next */}
-        <motion.button
-          className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-white"
-          aria-label="Next track"
-          whileHover={microInteractions.icon.whileHover}
-          whileTap={microInteractions.icon.whileTap}
-          style={{ backgroundColor: "rgba(255, 255, 255, 0.1)" }}
-          transition={microInteractions.icon.transition}
-          onClick={onNext}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              onNext();
-            }
-          }}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M6 18l8.5-6L6 6v12zm8.5 0h2V6h-2v12z"/>
-          </svg>
-        </motion.button>
-
-        {/* Repeat */}
-        {onToggleRepeat && (
-          <motion.button
-            className="w-7 h-7 rounded-full flex items-center justify-center"
-            aria-label={`Repeat: ${playbackInfo?.repeatMode || "none"}`}
-            style={{
-              color: playbackInfo?.repeatMode !== "none" ? (accentColor || "#3B82F6") : "rgba(255,255,255,0.5)",
-            }}
-            whileHover={microInteractions.icon.whileHover}
-            whileTap={microInteractions.icon.whileTap}
-            transition={microInteractions.icon.transition}
-            onClick={onToggleRepeat}
-          >
-            <RepeatIcon mode={playbackInfo?.repeatMode || "none"} />
-          </motion.button>
+      {/* Row 2: Slide bar de durée */}
+      <div className="relative my-0.5">
+        {timeline && timeline.durationMs > 0 && onSeek ? (
+          <SeekBar timeline={timeline} onSeek={onSeek} />
+        ) : (
+          <div className="h-[4px] w-full bg-white/10 rounded-full" />
         )}
       </div>
 
-      {(recentSources.length > 0 || onPauseOthers) && (
-        <div className="flex flex-col gap-1.5 mt-1">
-          {onPauseOthers && (
-            <button
+      {/* Row 3: Contrôles de lecture + Prochain son */}
+      <div className="flex items-center justify-between gap-2 pt-0.5">
+        {/* Playback Transport Buttons */}
+        <div className="flex items-center gap-2" role="group" aria-label="Contrôles de lecture">
+          {/* Previous */}
+          <motion.button
+            type="button"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-white/75 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+            aria-label="Titre précédent"
+            whileTap={{ scale: 0.9 }}
+            onClick={onPrevious}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 6h2.2v12H6V6zm3.8 6 9.2 6V6l-9.2 6z" />
+            </svg>
+          </motion.button>
+
+          {/* Play / Pause */}
+          <motion.button
+            type="button"
+            className="w-10 h-10 rounded-full bg-white text-[#0a0a0e] flex items-center justify-center cursor-pointer hover:bg-white/90 transition-colors"
+            aria-label={media.isPlaying ? "Pause" : "Lecture"}
+            whileHover={{ scale: 1.04 }}
+            whileTap={{ scale: 0.94 }}
+            onClick={onPlayPause}
+          >
+            {media.isPlaying ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="5" width="4" height="14" rx="1.2" />
+                <rect x="14" y="5" width="4" height="14" rx="1.2" />
+              </svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" className="ml-0.5">
+                <path d="M7.5 5.2v13.6c0 .8.9 1.3 1.5.9l10.6-6.8c.6-.4.6-1.4 0-1.8L9 4.3c-.6-.4-1.5.1-1.5.9z" />
+              </svg>
+            )}
+          </motion.button>
+
+          {/* Next */}
+          <motion.button
+            type="button"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-white/75 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+            aria-label="Titre suivant"
+            whileTap={{ scale: 0.9 }}
+            onClick={onNext}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M5 18l9.2-6L5 6v12zm10.8-12v12H18V6h-2.2z" />
+            </svg>
+          </motion.button>
+
+          {/* Shuffle (if supported) */}
+          {onToggleShuffle && (
+            <motion.button
               type="button"
-              className="self-center px-2 py-1 rounded text-[10px] bg-white/10 text-white/75 hover:text-white hover:bg-white/15 transition-colors"
-              aria-label="Pause audio in other apps"
-              onClick={onPauseOthers}
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+                playbackInfo?.isShuffle
+                  ? "text-white bg-white/[0.15]"
+                  : "text-white/40 hover:text-white/80"
+              }`}
+              aria-label={playbackInfo?.isShuffle ? "Désactiver l'aléatoire" : "Activer l'aléatoire"}
+              whileTap={{ scale: 0.9 }}
+              onClick={onToggleShuffle}
             >
-              Pause other sessions
-            </button>
+              <ShuffleIcon />
+            </motion.button>
           )}
-          {recentSources.length > 0 && (
-            <div className="flex flex-wrap gap-1 justify-center">
-              {recentSources.slice(0, 5).map((source) => (
-                <span
-                  key={source}
-                  className={`text-[10px] px-1.5 py-0.5 rounded border ${
-                    source === media?.appName
-                      ? "bg-white/15 text-white border-white/20"
-                      : "bg-white/5 text-white/60 border-white/10"
-                  }`}
-                  aria-label={`Recent media source ${source}`}
-                >
-                  {source}
-                </span>
-              ))}
-            </div>
+
+          {/* Repeat (if supported) */}
+          {onToggleRepeat && (
+            <motion.button
+              type="button"
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+                playbackInfo?.repeatMode && playbackInfo.repeatMode !== "none"
+                  ? "text-white bg-white/[0.15]"
+                  : "text-white/40 hover:text-white/80"
+              }`}
+              aria-label={`Répéter: ${playbackInfo?.repeatMode || "aucun"}`}
+              whileTap={{ scale: 0.9 }}
+              onClick={onToggleRepeat}
+            >
+              <RepeatIcon mode={playbackInfo?.repeatMode || "none"} />
+            </motion.button>
           )}
         </div>
-      )}
+
+        {/* Prochain son : Bouton / Pilule interactif pour passer au titre suivant */}
+        <motion.button
+          type="button"
+          onClick={onNext}
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.09] text-white/75 hover:text-white transition-colors cursor-pointer text-[11px] font-medium"
+          title="Passer au prochain morceau"
+          whileTap={{ scale: 0.95 }}
+        >
+          <span className="text-[10px] text-white/40 font-normal">Suivant :</span>
+          <span className="truncate max-w-[100px]">Titre suivant</span>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" className="text-white/60">
+            <path d="M5 18l9.2-6L5 6v12zm10.8-12v12H18V6h-2.2z" />
+          </svg>
+        </motion.button>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 [package]
-name = "pillar"
-version = "0.1.4"
+name = "apple-dynamic-island"
+version = "1.0.0"
 description = "Dynamic Island-style system overlay for Windows"
 authors = ["you"]
 edition = "2021"

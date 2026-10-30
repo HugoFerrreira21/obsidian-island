@@ -20,16 +20,16 @@ export function resolveReducedMotion(override: MotionSettingsData["reduced_motio
 }
 
 export function createPillThemeTokens(appearance: AppearanceSettings): PillThemeTokens {
-  const opacity = Math.min(0.92, Math.max(0.68, appearance.opacity / 100));
-  const accent = appearance.accentColor;
+  const opacity = Math.min(0.72, Math.max(0.40, appearance.opacity / 100));
+  const accent = "#5839F2";
   return {
-    surfacePrimary: `rgba(10, 10, 14, ${opacity})`,
-    surfaceSecondary: `rgba(20, 20, 26, ${Math.min(0.95, opacity * 1.05)})`,
-    borderColor: "rgba(255, 255, 255, 0.14)",
+    surfacePrimary: `rgba(10, 10, 16, ${opacity})`,
+    surfaceSecondary: "rgba(255, 255, 255, 0.05)",
+    borderColor: "rgba(255, 255, 255, 0.10)",
     textPrimary: "#ffffff",
     textMuted: "rgba(255, 255, 255, 0.65)",
     accent,
-    accentSoft: `color-mix(in srgb, ${accent} 25%, transparent)`,
-    shadow: "0 16px 40px -4px rgba(0, 0, 0, 0.7), 0 4px 12px -2px rgba(0, 0, 0, 0.45)",
+    accentSoft: `color-mix(in srgb, ${accent} 20%, transparent)`,
+    shadow: "none",
   };
 }

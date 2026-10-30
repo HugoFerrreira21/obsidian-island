@@ -240,7 +240,7 @@ pub struct AppSettings {
     pub layout: LayoutSettingsData,
 }
 
-fn default_mode() -> String { "island".to_string() }
+fn default_mode() -> String { "notch".to_string() }
 fn default_opacity() -> u32 { 94 }
 fn default_accent_color() -> String { "#EB0028".to_string() }
 fn default_animation_speed() -> f64 { 1.0 }
@@ -260,7 +260,7 @@ impl Default for MotionSettingsData {
 }
 impl Default for BehaviorSettingsData {
     fn default() -> Self {
-        Self { launch_at_startup: false, pause_other_sessions: false }
+        Self { launch_at_startup: true, pause_other_sessions: false }
     }
 }
 impl Default for TimerSettingsData {
@@ -360,6 +360,32 @@ pub struct AccentColorResult {
     pub r: u8,
     pub g: u8,
     pub b: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
+}
+
+fn encode_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((n >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(n & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
 }
 
 // =============================================================================
@@ -1327,14 +1353,26 @@ fn extract_accent_color() -> Result<AccentColorResult, String> {
         i += step;
     }
 
+    let mime = if buf.starts_with(&[0xFF, 0xD8]) {
+        "image/jpeg"
+    } else {
+        "image/png"
+    };
+    let thumbnail = if buf.len() <= 2_000_000 {
+        Some(format!("data:{};base64,{}", mime, encode_base64(&buf)))
+    } else {
+        None
+    };
+
     if count == 0 {
-        return Ok(AccentColorResult { r: 128, g: 128, b: 128 });
+        return Ok(AccentColorResult { r: 128, g: 128, b: 128, thumbnail });
     }
 
     Ok(AccentColorResult {
         r: (r_sum / count) as u8,
         g: (g_sum / count) as u8,
         b: (b_sum / count) as u8,
+        thumbnail,
     })
 }
 
@@ -2891,19 +2929,17 @@ pub fn run() {
             #[cfg(desktop)]
             {
                 // System tray routes through deterministic workflow IDs.
-                let expand_i = MenuItem::with_id(app, "workflow_toggle_expand", "Toggle Expand", true, None::<&str>)
+                let expand_i = MenuItem::with_id(app, "workflow_toggle_expand", "Ouvrir / Fermer", true, None::<&str>)
                     .map_err(|e| e.to_string())?;
-                let open_prod_i = MenuItem::with_id(app, "workflow_open_productivity", "Open Productivity", true, None::<&str>)
+                let open_media_i = MenuItem::with_id(app, "workflow_open_media", "Musique", true, None::<&str>)
                     .map_err(|e| e.to_string())?;
-                let open_prism_i = MenuItem::with_id(app, "workflow_open_prism", "Open Prism", true, None::<&str>)
+                let open_notifs_i = MenuItem::with_id(app, "workflow_open_notifs", "Notifications", true, None::<&str>)
                     .map_err(|e| e.to_string())?;
-                let quick_task_i = MenuItem::with_id(app, "workflow_quick_task", "Quick Add Task", true, None::<&str>)
-                    .map_err(|e| e.to_string())?;
-                let quit_i = MenuItem::with_id(app, "quit", "Quit PILLAR", true, None::<&str>)
+                let quit_i = MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)
                     .map_err(|e| e.to_string())?;
                 let menu = Menu::with_items(
                     app,
-                    &[&expand_i, &open_prod_i, &open_prism_i, &quick_task_i, &quit_i],
+                    &[&expand_i, &open_media_i, &open_notifs_i, &quit_i],
                 )
                 .map_err(|e| e.to_string())?;
                 let mut tray_builder = TrayIconBuilder::new()
@@ -2919,28 +2955,20 @@ pub fn run() {
                                     None,
                                 );
                             }
-                            "workflow_open_productivity" => {
+                            "workflow_open_media" => {
                                 workflows::emit_action(
                                     app,
-                                    workflows::WorkflowActionId::OpenProductivityTab,
+                                    workflows::WorkflowActionId::OpenMediaTab,
                                     "tray",
                                     None,
                                 );
                             }
-                            "workflow_open_prism" => {
+                            "workflow_open_notifs" => {
                                 workflows::emit_action(
                                     app,
-                                    workflows::WorkflowActionId::OpenPrismTab,
+                                    workflows::WorkflowActionId::OpenNotificationsTab,
                                     "tray",
                                     None,
-                                );
-                            }
-                            "workflow_quick_task" => {
-                                workflows::emit_action(
-                                    app,
-                                    workflows::WorkflowActionId::QuickAddTask,
-                                    "tray",
-                                    Some(serde_json::json!({ "title": "Tray quick task" })),
                                 );
                             }
                             "quit" => {

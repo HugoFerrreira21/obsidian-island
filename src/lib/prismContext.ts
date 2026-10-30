@@ -22,7 +22,7 @@ export interface PrismActiveApp {
 }
 
 export interface PrismContextSource {
-  timer: TimerState;
+  timer?: TimerState | null;
   media: MediaInfo | null;
   volume: VolumeInfo;
   brightness: BrightnessInfo;
@@ -227,7 +227,7 @@ export function buildPrismContext(
     pushBlock(blocks, buildFocusBlock(source.activeApp as PrismActiveApp), usedChars);
   }
 
-  if (includeAll || intent.wantsTimer) {
+  if ((includeAll || intent.wantsTimer) && source.timer) {
     pushBlock(blocks, buildTimerBlock(source.timer), usedChars);
   }
 
@@ -266,7 +266,7 @@ export function buildPrismContext(
       {
         kind: "minimal_status",
         content: stableJson({
-          timerActive: source.timer.isActive,
+          timerActive: source.timer?.isActive ?? false,
           mediaPlaying: source.media?.isPlaying ?? false,
           notificationCount: source.notifications.length,
           volume: source.volume.level,

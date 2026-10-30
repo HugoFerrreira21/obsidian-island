@@ -10,7 +10,7 @@ export function usePillMode() {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored === "island" || stored === "notch") return stored;
     } catch { /* ignore */ }
-    return "island";
+    return "notch";
   });
 
   const setMode = useCallback((newMode: PillMode) => {
