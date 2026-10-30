@@ -461,7 +461,7 @@ export function Pill() {
       // Delay shrinking on collapse so the Apple spring animation finishes retracting cleanly
       resizeTimeoutRef.current = setTimeout(() => {
         void doResize();
-      }, 260);
+      }, 420);
     }
 
     return () => {
@@ -708,6 +708,7 @@ export function Pill() {
         aria-expanded={isExpanded ? "true" : "false"}
         tabIndex={isExpanded ? -1 : 0}
         style={{
+          transformOrigin: "top center",
           backdropFilter,
           WebkitBackdropFilter: backdropFilter,
           boxShadow,
@@ -803,10 +804,11 @@ export function Pill() {
                 key="idle-pill-content"
                 ref={pillToggleRef}
                 className="absolute inset-0 w-full h-full flex items-center justify-between pointer-events-none select-none px-3.5"
+                style={{ transformOrigin: "top center" }}
                 initial={
                   reducedMotion
                     ? { opacity: 0 }
-                    : { opacity: 0, scale: 0.82, filter: "blur(4px)" }
+                    : { opacity: 0, scale: 0.75, y: -6, filter: "blur(4px)" }
                 }
                 animate={
                   reducedMotion
@@ -814,13 +816,14 @@ export function Pill() {
                     : {
                         opacity: 1,
                         scale: 1,
+                        y: 0,
                         filter: "blur(0px)",
                         transition: {
                           type: "spring",
-                          stiffness: 420,
-                          damping: 26,
-                          mass: 0.7,
-                          delay: 0.12,
+                          stiffness: 280,
+                          damping: 22,
+                          mass: 0.8,
+                          delay: 0.18,
                         },
                       }
                 }
@@ -829,10 +832,11 @@ export function Pill() {
                     ? { opacity: 0 }
                     : {
                         opacity: 0,
-                        scale: 0.80,
+                        scale: 0.75,
+                        y: -4,
                         filter: "blur(4px)",
                         transition: {
-                          duration: 0.12,
+                          duration: 0.14,
                           ease: [0.32, 0.72, 0, 1],
                         },
                       }
@@ -882,25 +886,27 @@ export function Pill() {
               aria-label="PILLAR expanded content"
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
+              style={{ transformOrigin: "top center" }}
               initial={
                 reducedMotion
                   ? { opacity: 0 }
-                  : { opacity: 0, scale: 0.90, y: -12, filter: "blur(6px)" }
+                  : { opacity: 0, scaleY: 0.75, scaleX: 0.90, y: -16, filter: "blur(8px)" }
               }
               animate={
                 reducedMotion
                   ? { opacity: 1 }
                   : {
                       opacity: 1,
-                      scale: 1,
+                      scaleY: 1,
+                      scaleX: 1,
                       y: 0,
                       filter: "blur(0px)",
                       transition: {
                         type: "spring",
-                        stiffness: 350,
-                        damping: 28,
-                        mass: 0.85,
-                        delay: 0.04,
+                        stiffness: 220,
+                        damping: 20,
+                        mass: 0.9,
+                        delay: 0.05,
                       },
                     }
               }
@@ -909,11 +915,12 @@ export function Pill() {
                   ? { opacity: 0 }
                   : {
                       opacity: 0,
-                      scale: 0.92,
-                      y: -8,
+                      scaleY: 0.80,
+                      scaleX: 0.92,
+                      y: -12,
                       filter: "blur(8px)",
                       transition: {
-                        duration: 0.16,
+                        duration: 0.20,
                         ease: [0.32, 0.72, 0, 1],
                       },
                     }

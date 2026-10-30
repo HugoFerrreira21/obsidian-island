@@ -60,7 +60,7 @@ export const SETTINGS_DEFAULTS: AppSettings = {
   },
   motion: {
     animation_speed: 1.0,
-    reduced_motion_override: "system",
+    reduced_motion_override: "off",
   },
   behavior: {
     launch_at_startup: true,
