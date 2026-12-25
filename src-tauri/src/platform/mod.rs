@@ -7,18 +7,15 @@ pub struct PlatformCapabilities {
     pub media_session: bool,
     pub media_controls: bool,
     pub notifications: bool,
-    pub audio_devices: bool,
-    pub per_app_mixer: bool,
-    pub battery: bool,
-    pub brightness: bool,
+    pub system_volume: bool,
 }
 
-#[cfg(target_os = "windows")]
-mod windows;
-#[cfg(target_os = "macos")]
-mod macos;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "windows")]
+mod windows;
 
 #[cfg(target_os = "windows")]
 pub fn current_capabilities() -> PlatformCapabilities {
@@ -42,9 +39,6 @@ pub fn current_capabilities() -> PlatformCapabilities {
         media_session: false,
         media_controls: false,
         notifications: false,
-        audio_devices: false,
-        per_app_mixer: false,
-        battery: false,
-        brightness: false,
+        system_volume: false,
     }
 }

@@ -8,13 +8,13 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  --pillar-surface-primary: rgba(10, 10, 16, 0.60);
-  --pillar-surface-secondary: rgba(255, 255, 255, 0.05);
-  --pillar-border: rgba(255, 255, 255, 0.10);
-  --pillar-text: #ffffff;
-  --pillar-text-muted: rgba(255, 255, 255, 0.65);
-  --pillar-accent: #5839F2;
-  --pillar-shadow: none;
+  --obsidian-surface-primary: rgba(10, 10, 16, 0.60);
+  --obsidian-surface-secondary: rgba(255, 255, 255, 0.05);
+  --obsidian-border: rgba(255, 255, 255, 0.10);
+  --obsidian-text: #ffffff;
+  --obsidian-text-muted: rgba(255, 255, 255, 0.65);
+  --obsidian-accent: #5839F2;
+  --obsidian-shadow: none;
 }
 
 * {
@@ -55,6 +55,19 @@ body {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+@keyframes obsidian-vinyl-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.obsidian-vinyl-spin {
+  animation: obsidian-vinyl-spin 9s linear infinite;
 }
 
 /* =============================================================================

@@ -15,6 +15,29 @@ export interface SystemNotification {
   body: string;
   timestamp: number;  // Unix timestamp in milliseconds
   aumid?: string;     // App User Model ID for direct activation
+  icon?: string;      // Native PNG data URI; undefined uses the app-initial fallback
+}
+
+interface NotificationEventPayload {
+  id: number;
+  app_name: string;
+  title: string;
+  body: string;
+  timestamp: number;
+  aumid: string | null;
+  icon: string | null;
+}
+
+function mapNotificationPayload(n: NotificationEventPayload): SystemNotification {
+  return {
+    id: n.id,
+    appName: n.app_name,
+    title: n.title,
+    body: n.body,
+    timestamp: n.timestamp,
+    aumid: n.aumid ?? undefined,
+    icon: n.icon ?? undefined,
+  };
 }
 
 // Animation phase for notification flow
@@ -28,7 +51,7 @@ interface UseNotificationsReturn {
   latestNotification: SystemNotification | null;
   notificationPhase: NotificationPhase;
   isNewNotification: boolean;  // True when a new notification just arrived (for pulse animation)
-  dismissNotification: (id: number) => Promise<void>;
+  dismissNotification: (id: number) => Promise<boolean>;
   refresh: () => Promise<void>;
   clearLatest: () => void;
   clearHistory: () => void;
@@ -39,9 +62,111 @@ interface UseNotificationsReturn {
 // =============================================================================
 
 /** Fallback poll interval (ms) when not using real-time events; only used if backend doesn't emit notification-changed. */
-const FALLBACK_POLL_MS = 30_000;
-const NOTIFICATION_HISTORY_KEY = "pillar_notification_history_v1";
+const FALLBACK_POLL_MS = 3_000;
+const NOTIFICATION_HISTORY_KEY = "obsidian_notification_history_v1";
+const LEGACY_NOTIFICATION_HISTORY_KEY = "pillar_notification_history_v1";
 const MAX_NOTIFICATION_HISTORY = 200;
+const MAX_TRACKED_NOTIFICATION_IDS = 1024;
+/**
+ * Conservative byte budget for the persisted history, well under the usual
+ * localStorage quota. Native icon data URIs dominate the byte cost, so they
+ * are stripped oldest-first before any history entry is dropped.
+ */
+export const MAX_HISTORY_PERSIST_BYTES = 1024 * 1024;
+
+interface BoundedIdCache {
+  members: Set<number>;
+  order: number[];
+}
+
+function hasBoundedId(cache: BoundedIdCache, id: number): boolean {
+  return cache.members.has(id);
+}
+
+function addBoundedId(cache: BoundedIdCache, id: number): boolean {
+  if (cache.members.has(id)) return false;
+  cache.members.add(id);
+  cache.order.push(id);
+  while (cache.order.length > MAX_TRACKED_NOTIFICATION_IDS) {
+    const oldest = cache.order.shift();
+    if (oldest !== undefined) cache.members.delete(oldest);
+  }
+  return true;
+}
+
+function removeBoundedId(cache: BoundedIdCache, id: number): void {
+  cache.members.delete(id);
+  const index = cache.order.indexOf(id);
+  if (index >= 0) cache.order.splice(index, 1);
+}
+
+/** UTF-8 byte length of a string, without relying on TextEncoder. */
+export function utf8ByteLength(value: string): number {
+  let bytes = 0;
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code < 0x80) {
+      bytes += 1;
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < value.length) {
+      // Surrogate pair -> 4 bytes; skip the low surrogate.
+      bytes += 4;
+      i++;
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
+/**
+ * Serializes history (newest first) within a byte budget.
+ *
+ * Icons dominate the byte cost, so they are stripped oldest-first in a single
+ * pass (using their exact serialized cost instead of re-serializing per
+ * icon); entries are only dropped once no icon remains. Quota pressure thus
+ * never wipes every icon at once — the newest icons survive.
+ */
+export function serializeHistoryBounded(
+  entries: SystemNotification[],
+  maxBytes: number
+): string {
+  const items = entries.map((n) => ({ ...n }));
+  let serialized = JSON.stringify(items);
+  let bytes = utf8ByteLength(serialized);
+  if (bytes <= maxBytes) return serialized;
+
+  // Exact serialized cost of an `icon` property: `,"icon":` + quoted value.
+  const iconCost = (n: SystemNotification): number =>
+    n.icon === undefined ? 0 : 8 + utf8ByteLength(JSON.stringify(n.icon));
+
+  let projected = bytes;
+  const stripIcons = new Set<number>();
+  for (let i = items.length - 1; i >= 0 && projected > maxBytes; i--) {
+    const cost = iconCost(items[i]);
+    if (cost === 0) continue;
+    stripIcons.add(i);
+    projected -= cost;
+  }
+  if (stripIcons.size > 0) {
+    for (const index of stripIcons) {
+      const { icon: _icon, ...rest } = items[index];
+      items[index] = rest;
+    }
+    serialized = JSON.stringify(items);
+    bytes = utf8ByteLength(serialized);
+    if (bytes <= maxBytes) return serialized;
+  }
+
+  // Text alone still exceeds the budget: drop oldest entries until it fits.
+  while (items.length > 1 && bytes > maxBytes) {
+    items.pop();
+    serialized = JSON.stringify(items);
+    bytes = utf8ByteLength(serialized);
+  }
+  return serialized;
+}
 
 export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificationsReturn {
   const [notifications, setNotifications] = useState<SystemNotification[]>([]);
@@ -54,25 +179,30 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
   
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isPendingRef = useRef(false);
-  const lastSeenIdRef = useRef<number>(0);
+  const pendingEventsRef = useRef<Map<number, SystemNotification>>(new Map());
+  const seenNotificationIdsRef = useRef<BoundedIdCache>({ members: new Set(), order: [] });
+  const dismissedIdsRef = useRef<BoundedIdCache>({ members: new Set(), order: [] });
+  const hasInitializedSeenRef = useRef<boolean>(false);
   const latestTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const phaseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const newNotificationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const notificationPhaseRef = useRef<NotificationPhase>(notificationPhase);
   notificationPhaseRef.current = notificationPhase;
   const isMountedRef = useRef(true);
-  const { handleError, clearError } = useGracefulDegradation({
+  const { handleError, clearError, registerRetryHandler } = useGracefulDegradation({
     maxRetries: 3,
     retryDelay: 1500,
   });
 
-  const upsertHistory = useCallback((incoming: SystemNotification[]) => {
+  const upsertHistory = useCallback((incoming: SystemNotification[], onlyExisting = false) => {
     if (incoming.length === 0) return;
     setHistory((prev) => {
       const map = new Map<number, SystemNotification>();
-      incoming.forEach((n) => map.set(n.id, n));
-      prev.forEach((n) => {
-        if (!map.has(n.id)) map.set(n.id, n);
+      prev.forEach((n) => map.set(n.id, n));
+      incoming.forEach((n) => {
+        const existing = map.get(n.id);
+        if (onlyExisting && !existing) return;
+        map.set(n.id, { ...existing, ...n, icon: n.icon ?? existing?.icon });
       });
       const merged = Array.from(map.values())
         .sort((a, b) => b.timestamp - a.timestamp)
@@ -84,9 +214,11 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
   // Adaptive polling for reduced CPU usage (for fallback polling)
   const { activityLevel, isDeepSleep, triggerActivity, getCurrentInterval, resetIdleTimer } = useAdaptivePolling({
     baseInterval: pollInterval,
-    activeInterval: Math.max(5000, pollInterval / 2),
+    activeInterval: Math.max(1500, pollInterval / 2),
     idleThreshold: 30000,
-    deepSleepInterval: pollInterval * 3,
+    // Idle polls at baseInterval * 3; deep sleep must stay slower (monotonic)
+    // so it never polls more often than the idle state.
+    deepSleepInterval: pollInterval * 4,
     deepSleepThreshold: 300000,
   });
 
@@ -139,7 +271,6 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
       setIsNewNotification(false);
     }, 4200);
 
-    lastSeenIdRef.current = notification.id;
   }, []);
 
   // Fetch notifications (with in-flight guard)
@@ -156,26 +287,47 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
     }
 
     isPendingRef.current = true;
+    pendingEventsRef.current.clear();
     try {
       const result = await platformApi.getNotifications();
 
       if (result) {
-        const mapped = result.map(n => ({
-          id: n.id,
-          appName: n.app_name,
-          title: n.title,
-          body: n.body,
-          timestamp: n.timestamp,
-          aumid: n.aumid ?? undefined,
-        }));
+        const mapped = result
+          .map(n => ({
+            id: n.id,
+            appName: n.app_name,
+            title: n.title,
+            body: n.body,
+            timestamp: n.timestamp,
+            aumid: n.aumid ?? undefined,
+            icon: n.icon ?? undefined,
+          }))
+          .filter(n => !hasBoundedId(dismissedIdsRef.current, n.id))
+          .sort((a, b) => b.id - a.id);
 
-        // Check for new notifications
+        // Track IDs, not a high-water mark: COM and watcher delivery order is
+        // not guaranteed. Initial Action Center entries are marked as seen so
+        // they cannot animate on a later poll.
         if (mapped.length > 0) {
           const newest = mapped[0];
-          if (newest.id !== lastSeenIdRef.current) {
-            triggerNotificationAnimation(newest);
+          if (!hasInitializedSeenRef.current) {
+            hasInitializedSeenRef.current = true;
+            const newestIsNew = !hasBoundedId(seenNotificationIdsRef.current, newest.id);
+            mapped.forEach(n => addBoundedId(seenNotificationIdsRef.current, n.id));
+            if (newestIsNew && Date.now() - newest.timestamp < 8000) {
+              triggerNotificationAnimation(newest);
+            }
+          } else {
+            const unseen = mapped.filter(
+              n => !hasBoundedId(seenNotificationIdsRef.current, n.id)
+            );
+            mapped.forEach(n => addBoundedId(seenNotificationIdsRef.current, n.id));
+            if (unseen.length > 0 && Date.now() - unseen[0].timestamp < 8000) {
+              triggerNotificationAnimation(unseen[0]);
+            }
           }
-          lastSeenIdRef.current = newest.id;
+        } else if (!hasInitializedSeenRef.current) {
+          hasInitializedSeenRef.current = true;
         }
 
         // Update phase based on notification count
@@ -183,16 +335,62 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
           setNotificationPhase("idle");
         }
 
-        setNotifications(mapped);
+        // Preserve only events that arrived while this fetch was in flight;
+        // older local entries remain subordinate to the backend snapshot.
+        const pendingEvents = new Map(pendingEventsRef.current);
+        pendingEventsRef.current.clear();
+        setNotifications(prev => {
+          const previousById = new Map(prev.map(n => [n.id, n]));
+          const merged: SystemNotification[] = mapped.map(n => {
+            const pending = pendingEvents.get(n.id);
+            return {
+              ...n,
+              ...(pending ?? {}),
+              icon: pending?.icon ?? n.icon ?? previousById.get(n.id)?.icon,
+            };
+          });
+          const mergedIds = new Set(merged.map(n => n.id));
+          pendingEvents.forEach((pending, id) => {
+            if (hasBoundedId(dismissedIdsRef.current, id)) return;
+            if (!mergedIds.has(id)) {
+              merged.push({
+                ...pending,
+                icon: pending.icon ?? previousById.get(id)?.icon,
+              });
+            }
+          });
+          return merged.sort((a, b) => b.id - a.id).slice(0, 10);
+        });
+        setLatestNotification(prev => {
+          if (!prev) return prev;
+          const updated = pendingEvents.get(prev.id)
+            ?? mapped.find(n => n.id === prev.id);
+          return updated
+            ? { ...prev, ...updated, icon: updated.icon ?? prev.icon }
+            : prev;
+        });
         upsertHistory(mapped);
       }
+      clearError("notifications_fetch");
     } catch (e) {
       handleError("notifications_fetch", e instanceof Error ? e : "Failed to fetch notifications");
     } finally {
       isPendingRef.current = false;
       setIsLoading(false);
     }
-  }, [hasAccess, checkAccess, handleError, triggerNotificationAnimation, upsertHistory]);
+  }, [hasAccess, checkAccess, clearError, handleError, triggerNotificationAnimation, upsertHistory]);
+
+  useEffect(() => {
+    return registerRetryHandler("notifications_fetch", async () => {
+      await fetchNotifications();
+    });
+  }, [fetchNotifications, registerRetryHandler]);
+
+  useEffect(() => {
+    return registerRetryHandler("notification_access", async () => {
+      await checkAccess();
+    });
+  }, [checkAccess, registerRetryHandler]);
 
   const refresh = useCallback(async () => {
     setIsLoading(true);
@@ -201,19 +399,25 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
 
   // Dismiss notification
   const dismissNotification = useCallback(async (id: number) => {
+    addBoundedId(dismissedIdsRef.current, id);
+    pendingEventsRef.current.delete(id);
     // Mark user as active
     triggerActivity();
     try {
       const caps = await platformApi.getCapabilities();
-      if (!caps.notifications) return;
+      if (!caps.notifications) {
+        removeBoundedId(dismissedIdsRef.current, id);
+        return false;
+      }
       await platformApi.dismissNotification(id);
       clearError("notifications_dismiss");
     } catch (e) {
+      removeBoundedId(dismissedIdsRef.current, id);
       handleError("notifications_dismiss", e instanceof Error ? e : "Failed to dismiss notification");
       // Backend refused or failed: leave the item in place so this list stays
       // in sync with Windows Action Center instead of the entry silently
       // resurrecting on the next poll.
-      return;
+      return false;
     }
     setNotifications(prev => {
       const updated = prev.filter(n => n.id !== id);
@@ -226,6 +430,7 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
     if (latestNotification?.id === id) {
       setLatestNotification(null);
     }
+    return true;
   }, [clearError, handleError, latestNotification, triggerActivity]);
 
   // Clear latest notification (user dismissed toast early)
@@ -247,7 +452,9 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(NOTIFICATION_HISTORY_KEY);
+      const raw =
+        localStorage.getItem(NOTIFICATION_HISTORY_KEY) ??
+        localStorage.getItem(LEGACY_NOTIFICATION_HISTORY_KEY);
       if (!raw) return;
       const parsed: unknown = JSON.parse(raw);
       if (!Array.isArray(parsed)) return;
@@ -270,6 +477,7 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
           body: n.body,
           timestamp: n.timestamp,
           aumid: typeof n.aumid === "string" ? n.aumid : undefined,
+          icon: typeof n.icon === "string" ? n.icon : undefined,
         });
       }
       setHistory(valid.slice(0, MAX_NOTIFICATION_HISTORY));
@@ -279,15 +487,28 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
   }, []);
 
   useEffect(() => {
+    const trimmed = history.slice(0, MAX_NOTIFICATION_HISTORY);
     try {
-      localStorage.setItem(NOTIFICATION_HISTORY_KEY, JSON.stringify(history.slice(0, MAX_NOTIFICATION_HISTORY)));
+      localStorage.setItem(
+        NOTIFICATION_HISTORY_KEY,
+        serializeHistoryBounded(trimmed, MAX_HISTORY_PERSIST_BYTES)
+      );
     } catch {
-      // ignore storage errors
+      // Storage may still refuse the write (quota shared with other keys).
+      // Last resort: persist the text history without any icons; current-session
+      // icons remain in memory.
+      try {
+        const withoutIcons = trimmed.map(({ icon: _icon, ...notification }) => notification);
+        localStorage.setItem(NOTIFICATION_HISTORY_KEY, JSON.stringify(withoutIcons));
+      } catch {
+        // ignore storage errors
+      }
     }
   }, [history]);
 
   const unlistenChangedRef = useRef<(() => void) | null>(null);
   const unlistenAddedRef = useRef<(() => void) | null>(null);
+  const unlistenIconRef = useRef<(() => void) | null>(null);
 
   // Start polling function
   const startPolling = useCallback(() => {
@@ -307,47 +528,81 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
     }
   }, []);
 
-  // Real-time: listen for Windows notification events from backend; fallback poll as backup
+  // Volatile callbacks mirrored into refs (same idiom as notificationPhaseRef
+  // above) so the subscription effect below can stay mount-only: activity-level
+  // or access changes must not tear down and recreate every listener, which
+  // opened event-loss windows between cleanup and re-subscription.
+  const fetchNotificationsRef = useRef(fetchNotifications);
+  fetchNotificationsRef.current = fetchNotifications;
+  const triggerNotificationAnimationRef = useRef(triggerNotificationAnimation);
+  triggerNotificationAnimationRef.current = triggerNotificationAnimation;
+  const upsertHistoryRef = useRef(upsertHistory);
+  upsertHistoryRef.current = upsertHistory;
+  const startPollingRef = useRef(startPolling);
+  startPollingRef.current = startPolling;
+  const stopPollingRef = useRef(stopPolling);
+  stopPollingRef.current = stopPolling;
+  const resetIdleTimerRef = useRef(resetIdleTimer);
+  resetIdleTimerRef.current = resetIdleTimer;
+
+  // Refetch when access is granted after mount, without re-subscribing listeners.
+  useEffect(() => {
+    if (hasAccess) {
+      fetchNotificationsRef.current();
+    }
+  }, [hasAccess]);
+
+  // Real-time: listen for Windows notification events from backend; fallback poll as backup.
+  // Mount-only on purpose: every volatile callback is read through the refs
+  // above, so activity-level or access changes never re-run this effect and
+  // never open event-loss windows between cleanup and re-subscription.
+  // Polling-interval changes are handled by the dedicated effect below.
   useEffect(() => {
     // Re-arm on every effect setup so a previous cleanup doesn't keep the hook dead.
     isMountedRef.current = true;
 
-    fetchNotifications();
-    startPolling();
+    fetchNotificationsRef.current();
+    startPollingRef.current();
 
-    // Listen for intercepted notifications (instant: backend already read content & dismissed from Windows).
-    // If the listen() promise resolves AFTER cleanup ran, call the returned unlisten immediately
-    // so we don't leak a dangling subscription.
-    listen<{
-      id: number;
-      app_name: string;
-      title: string;
-      body: string;
-      timestamp: number;
-      aumid: string | null;
-    }>("notification-added", (event) => {
-      if (!isMountedRef.current) return;
-      const n = event.payload;
-      const mapped: SystemNotification = {
-        id: n.id,
-        appName: n.app_name,
-        title: n.title,
-        body: n.body,
-        timestamp: n.timestamp,
-        aumid: n.aumid ?? undefined,
-      };
-
-      // Add to notifications list (dedupe by ID, prepend)
-      setNotifications(prev => {
-        if (prev.some(p => p.id === mapped.id)) return prev;
-        return [mapped, ...prev].slice(0, 10);
-      });
-      upsertHistory([mapped]);
-
-      // Trigger toast animation if truly new
-      if (mapped.id !== lastSeenIdRef.current) {
-        triggerNotificationAnimation(mapped);
+    // Only notification-added may animate a toast. notification-icon updates
+    // existing entries after native extraction and can never resurrect one.
+    const handleNotificationEvent = (n: NotificationEventPayload, isNew: boolean) => {
+      if (!isMountedRef.current || hasBoundedId(dismissedIdsRef.current, n.id)) return;
+      const mapped = mapNotificationPayload(n);
+      const isUnseen = isNew && addBoundedId(seenNotificationIdsRef.current, mapped.id);
+      const pending = pendingEventsRef.current.get(mapped.id);
+      if (isPendingRef.current && (isNew || pending)) {
+        pendingEventsRef.current.set(mapped.id, {
+          ...(pending ?? {}),
+          ...mapped,
+          icon: mapped.icon ?? pending?.icon,
+        });
       }
+
+      setNotifications(prev => {
+        if (prev.some(p => p.id === mapped.id)) {
+          return prev.map(p => p.id === mapped.id
+            ? { ...p, ...mapped, icon: mapped.icon ?? p.icon }
+            : p
+          );
+        }
+        return isNew ? [mapped, ...prev].slice(0, 10) : prev;
+      });
+      setLatestNotification(prev => prev?.id === mapped.id
+        ? { ...prev, ...mapped, icon: mapped.icon ?? prev.icon }
+        : prev
+      );
+      upsertHistoryRef.current([mapped], !isNew);
+
+      if (isUnseen && Date.now() - mapped.timestamp < 8000) {
+        triggerNotificationAnimationRef.current(mapped);
+      }
+    };
+
+    // If listen() resolves AFTER cleanup ran, call the returned unlisten
+    // immediately so we don't leak a dangling subscription.
+    listen<NotificationEventPayload>("notification-added", (event) => {
+      handleNotificationEvent(event.payload, true);
     }).then((fn) => {
       if (!isMountedRef.current) {
         fn();
@@ -356,10 +611,20 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
       unlistenAddedRef.current = fn;
     }).catch(() => {});
 
+    listen<NotificationEventPayload>("notification-icon", (event) => {
+      handleNotificationEvent(event.payload, false);
+    }).then((fn) => {
+      if (!isMountedRef.current) {
+        fn();
+        return;
+      }
+      unlistenIconRef.current = fn;
+    }).catch(() => {});
+
     // Fallback: generic change event (for removals, or if interception failed)
     listen("notification-changed", () => {
       if (!isMountedRef.current) return;
-      fetchNotifications();
+      fetchNotificationsRef.current();
     }).then((fn) => {
       if (!isMountedRef.current) {
         fn();
@@ -372,11 +637,11 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
       if (!isMountedRef.current) return;
 
       if (document.hidden) {
-        stopPolling();
+        stopPollingRef.current();
       } else {
-        resetIdleTimer();
-        fetchNotifications();
-        startPolling();
+        resetIdleTimerRef.current();
+        fetchNotificationsRef.current();
+        startPollingRef.current();
       }
     };
 
@@ -384,7 +649,7 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
 
     return () => {
       isMountedRef.current = false;
-      stopPolling();
+      stopPollingRef.current();
       if (latestTimeoutRef.current) clearTimeout(latestTimeoutRef.current);
       if (phaseTimeoutRef.current) clearTimeout(phaseTimeoutRef.current);
       if (newNotificationTimeoutRef.current) clearTimeout(newNotificationTimeoutRef.current);
@@ -392,9 +657,12 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
       unlistenChangedRef.current = null;
       unlistenAddedRef.current?.();
       unlistenAddedRef.current = null;
+      unlistenIconRef.current?.();
+      unlistenIconRef.current = null;
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [fetchNotifications, triggerNotificationAnimation, startPolling, stopPolling, resetIdleTimer, upsertHistory]);
+    // Mount-only: volatile callbacks are read through refs (see above).
+  }, []);
 
   // Restart polling when activity level or deep sleep state changes
   useEffect(() => {
@@ -407,6 +675,7 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
     setHistory([]);
     try {
       localStorage.removeItem(NOTIFICATION_HISTORY_KEY);
+      localStorage.removeItem(LEGACY_NOTIFICATION_HISTORY_KEY);
     } catch {
       // ignore storage errors
     }

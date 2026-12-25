@@ -1,63 +1,60 @@
-import { tauriInvoke } from "../tauri";
-import { UNKNOWN_CAPABILITIES, type PlatformCapabilities } from "./types";
+import { isTauriAvailable, tauriInvoke } from "../tauri";
+import { UNKNOWN_CAPABILITIES, type MonitorInfo, type PlatformCapabilities } from "./types";
 import type { WorkflowActionId } from "../../types/workflows";
+import type { MediaUpdatePayload } from "../../hooks/useMediaSession";
 
 let cachedCapabilities: PlatformCapabilities | null = null;
 
 function inferCapabilitiesFromUserAgent(): PlatformCapabilities {
   const ua = navigator.userAgent.toLowerCase();
-  if (ua.includes("windows")) {
-    return {
-      platform: "windows",
-      mediaSession: true,
-      mediaControls: true,
-      notifications: true,
-      audioDevices: true,
-      perAppMixer: true,
-      battery: true,
-      brightness: true,
-    };
-  }
-  if (ua.includes("mac os")) {
-    return {
-      platform: "macos",
-      mediaSession: true,
-      mediaControls: true,
-      notifications: false,
-      audioDevices: false,
-      perAppMixer: false,
-      battery: true,
-      brightness: false,
-    };
-  }
-  if (ua.includes("linux")) {
-    return {
-      platform: "linux",
-      mediaSession: true,
-      mediaControls: true,
-      notifications: false,
-      audioDevices: false,
-      perAppMixer: false,
-      battery: true,
-      brightness: false,
-    };
-  }
-  return UNKNOWN_CAPABILITIES;
+  const platform: PlatformCapabilities["platform"] = ua.includes("windows")
+    ? "windows"
+    : ua.includes("mac os")
+    ? "macos"
+    : ua.includes("linux")
+    ? "linux"
+    : "unknown";
+
+  // Capabilities must come from the backend. A user-agent only identifies the
+  // platform; it must never enable native features that could be unavailable.
+  return { ...UNKNOWN_CAPABILITIES, platform };
 }
 
 export const platformApi = {
   async getCapabilities(): Promise<PlatformCapabilities> {
+    if (!isTauriAvailable()) return UNKNOWN_CAPABILITIES;
     if (cachedCapabilities) return cachedCapabilities;
     try {
       const fromBackend = await tauriInvoke<PlatformCapabilities>("get_platform_capabilities");
-      cachedCapabilities = fromBackend ?? inferCapabilitiesFromUserAgent();
-      return cachedCapabilities;
+      if (fromBackend) {
+        cachedCapabilities = fromBackend;
+        return fromBackend;
+      }
+      return inferCapabilitiesFromUserAgent();
     } catch {
-      cachedCapabilities = inferCapabilitiesFromUserAgent();
-      return cachedCapabilities;
+      // A transient IPC failure must not latch native features off until restart.
+      return inferCapabilitiesFromUserAgent();
     }
   },
 
+  async listMonitors(): Promise<MonitorInfo[]> {
+    try {
+      const list = await tauriInvoke<MonitorInfo[]>("list_monitors");
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  },
+  async setTargetMonitor(monitorName: string | null, width?: number): Promise<number | null> {
+    return tauriInvoke<number>("set_target_monitor", {
+      monitor_name: monitorName,
+      width,
+    });
+  },
+
+  async getCurrentMediaUpdate() {
+    return tauriInvoke<MediaUpdatePayload | null>("get_current_media_update");
+  },
   async getMediaSession() {
     return tauriInvoke<{
       title: string;
@@ -68,13 +65,20 @@ export const platformApi = {
     } | null>("get_media_session");
   },
   async getMediaTimeline() {
-    return tauriInvoke<{ position_ms: number; duration_ms: number; can_seek: boolean } | null>("get_media_timeline");
+    return tauriInvoke<{ position_ms: number; duration_ms: number; can_seek: boolean } | null>(
+      "get_media_timeline"
+    );
   },
   async getMediaPlaybackInfo() {
-    return tauriInvoke<{ repeat_mode: string; is_shuffle: boolean } | null>("get_media_playback_info");
+    return tauriInvoke<{ repeat_mode: string; is_shuffle: boolean } | null>(
+      "get_media_playback_info"
+    );
   },
   async mediaPlayPause() {
     return tauriInvoke("media_play_pause");
+  },
+  async mediaPause() {
+    return tauriInvoke("media_pause");
   },
   async mediaNext() {
     return tauriInvoke("media_next");
@@ -99,14 +103,17 @@ export const platformApi = {
     return tauriInvoke<boolean>("check_notification_access");
   },
   async getNotifications() {
-    return tauriInvoke<Array<{
-      id: number;
-      app_name: string;
-      title: string;
-      body: string;
-      timestamp: number;
-      aumid: string | null;
-    }>>("get_notifications");
+    return tauriInvoke<
+      Array<{
+        id: number;
+        app_name: string;
+        title: string;
+        body: string;
+        timestamp: number;
+        aumid: string | null;
+        icon: string | null;
+      }>
+    >("get_notifications");
   },
   async dismissNotification(id: number) {
     return tauriInvoke("dismiss_notification", { id });
@@ -116,41 +123,6 @@ export const platformApi = {
   },
   async activateAppByAumid(aumid: string) {
     return tauriInvoke("activate_app_by_aumid", { aumid });
-  },
-
-  async listAudioDevices() {
-    return tauriInvoke<Array<{ id: string; name: string; is_default: boolean }>>("list_audio_devices");
-  },
-  async listAudioSessions() {
-    return tauriInvoke<Array<{
-      session_id: string;
-      app_name: string;
-      process_id: number;
-      volume: number;
-      is_muted: boolean;
-      is_active: boolean;
-    }>>("list_audio_sessions");
-  },
-  async setSessionVolume(processId: number, level: number) {
-    return tauriInvoke("set_session_volume", { processId, level });
-  },
-  async setSessionMute(processId: number, muted: boolean) {
-    return tauriInvoke("set_session_mute", { processId, muted });
-  },
-
-  async getSystemBrightness() {
-    return tauriInvoke<{ level: number; min: number; max: number; is_supported: boolean }>("get_system_brightness");
-  },
-  async setSystemBrightness(level: number) {
-    return tauriInvoke("set_system_brightness", { level });
-  },
-  async getBatteryInfo() {
-    return tauriInvoke<{
-      percent: number;
-      is_charging: boolean;
-      is_battery_saver: boolean;
-      has_battery: boolean;
-    }>("get_battery_info");
   },
 
   async getSystemVolume() {

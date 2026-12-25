@@ -1,3 +1,4 @@
+import { invoke as coreInvoke } from "@tauri-apps/api/core";
 import { createLogger } from "./logger";
 
 type TauriInvoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
@@ -13,6 +14,7 @@ interface TauriApi {
 declare global {
   interface Window {
     __TAURI__?: TauriApi;
+    __TAURI_INTERNALS__?: object;
   }
 }
 
@@ -45,8 +47,11 @@ export class TauriTimeoutError extends Error {
 }
 
 function getInvoker(): TauriInvoke | null {
-  const invoke = window.__TAURI__?.core?.invoke;
-  return invoke ?? null;
+  if (typeof window === "undefined") return null;
+  const hasRuntime = Boolean(
+    window.__TAURI_INTERNALS__ || window.__TAURI__?.core?.invoke
+  );
+  return hasRuntime ? (coreInvoke as TauriInvoke) : null;
 }
 
 export function isTauriAvailable(): boolean {

@@ -1,4 +1,4 @@
-/src/main/java/com/pillar/app/generated
+/src/main/java/com/obsidianisland/app/generated
 /src/main/jniLibs/**/*.so
 /src/main/assets/tauri.conf.json
 /tauri.build.gradle.kts

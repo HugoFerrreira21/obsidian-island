@@ -1,404 +1,167 @@
-// Reduced motion detection helper
-const getPrefersReducedMotion = () => {
-  if (typeof window === "undefined") return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-};
-
-// Helper to get reduced motion transition
-const getReducedMotionTransition = (baseTransition: any) => {
-  if (getPrefersReducedMotion()) {
-    return {
-      duration: 0.1,
-      ease: "easeOut",
-    };
-  }
-  return baseTransition;
-};
-
-// Check reduced motion preference (can be called reactively in components)
-export const prefersReducedMotion = getPrefersReducedMotion();
-
-// Spring configurations for different animation types
 export const springConfig = {
-  // Apple Dynamic Island fluid expansion spring (organic stretch, visible rubberband bounce ~460ms)
   appleExpand: {
     type: "spring" as const,
     stiffness: 195,
     damping: 18,
     mass: 0.95,
   },
-
-  // Apple Dynamic Island snap-back collapse spring (elastic snap upward into notch ~350ms)
   appleCollapse: {
     type: "spring" as const,
     stiffness: 250,
     damping: 22,
     mass: 0.85,
   },
-
-  // Default spring - balanced feel
   default: {
     type: "spring" as const,
     stiffness: 220,
     damping: 25,
     mass: 1,
   },
-
-  // Snappy spring - quick response
   snappy: {
     type: "spring" as const,
     stiffness: 300,
     damping: 28,
     mass: 0.8,
   },
-
-  // Gentle spring - smooth expansion
   gentle: {
     type: "spring" as const,
     stiffness: 180,
-    damping: 22,
+    damping: 26,
     mass: 1.2,
   },
-
-  // Bouncy spring - playful overshoot
   bouncy: {
     type: "spring" as const,
     stiffness: 260,
     damping: 18,
-    mass: 1,
+    mass: 0.9,
   },
 };
 
-// Standardized motion tokens for consistent animations
-export const PILL_SPRING_PRIMARY = getReducedMotionTransition(springConfig.snappy);
-export const PILL_SPRING_SUBTLE = getReducedMotionTransition(springConfig.gentle);
-export const PILL_SPRING_BOUNCY = getReducedMotionTransition(springConfig.bouncy);
+export function getPillDurations(reducedMotion: boolean) {
+  return {
+    fast: reducedMotion ? 0.05 : 0.15,
+    medium: reducedMotion ? 0.1 : 0.25,
+    slow: reducedMotion ? 0.15 : 0.4,
+  };
+}
 
-// Duration tokens
-export const PILL_DURATION_FAST = prefersReducedMotion ? 0.05 : 0.15;
-export const PILL_DURATION_MEDIUM = prefersReducedMotion ? 0.1 : 0.25;
-export const PILL_DURATION_SLOW = prefersReducedMotion ? 0.15 : 0.4;
+export function createMicroInteractions(reducedMotion: boolean) {
+  const primaryTransition = reducedMotion
+    ? { duration: 0.1, ease: "easeOut" as const }
+    : springConfig.snappy;
+  const subtleTransition = reducedMotion
+    ? { duration: 0.1, ease: "easeOut" as const }
+    : springConfig.gentle;
 
-// Micro-interaction configs
-export const microInteractions = {
-  button: {
-    whileHover: prefersReducedMotion ? {} : { scale: 1.05 },
-    whileTap: { scale: 0.95 },
-    transition: PILL_SPRING_PRIMARY,
-  },
-  icon: {
-    whileHover: prefersReducedMotion ? {} : { scale: 1.1 },
-    whileTap: { scale: 0.9 },
-    transition: PILL_SPRING_PRIMARY,
-  },
-  card: {
-    whileHover: prefersReducedMotion ? {} : { scale: 1.02 },
-    whileTap: { scale: 0.98 },
-    transition: PILL_SPRING_SUBTLE,
-  },
-};
+  return {
+    button: {
+      whileHover: reducedMotion ? {} : { scale: 1.05 },
+      whileTap: reducedMotion ? {} : { scale: 0.95 },
+      transition: primaryTransition,
+    },
+    icon: {
+      whileHover: reducedMotion ? {} : { scale: 1.1 },
+      whileTap: reducedMotion ? {} : { scale: 0.9 },
+      transition: primaryTransition,
+    },
+    card: {
+      whileHover: reducedMotion ? {} : { scale: 1.02 },
+      whileTap: reducedMotion ? {} : { scale: 0.98 },
+      transition: subtleTransition,
+    },
+  };
+}
 
-// =============================================================================
-// Animation Performance Optimizations
-// =============================================================================
+export function createNotificationAnimations(reducedMotion: boolean) {
+  const durations = getPillDurations(reducedMotion);
+  const reducedTransition = { duration: 0.1, ease: "easeOut" as const };
 
-// GPU layer promotion hints - use these properties to promote elements to GPU layers
-// This reduces repaints and improves animation performance
+  return {
+    toast: {
+      initial: reducedMotion
+        ? { opacity: 0 }
+        : { y: 30, opacity: 0, scale: 0.85 },
+      animate: { y: 0, opacity: 1, scale: 1 },
+      exit: reducedMotion
+        ? { opacity: 0 }
+        : { y: -40, opacity: 0, scale: 0.4 },
+    },
+    badge: {
+      initial: reducedMotion ? { opacity: 0 } : { scale: 0, opacity: 0 },
+      animate: { scale: 1, opacity: 1 },
+      exit: reducedMotion ? { opacity: 0 } : { scale: 0, opacity: 0 },
+    },
+    pulse: reducedMotion
+      ? {}
+      : {
+          scale: [1, 1.15, 1],
+          transition: { duration: durations.medium },
+        },
+    spring: reducedMotion
+      ? reducedTransition
+      : {
+          type: "spring" as const,
+          stiffness: 400,
+          damping: 30,
+          mass: 0.8,
+        },
+    absorptionSpring: reducedMotion
+      ? reducedTransition
+      : {
+          type: "spring" as const,
+          stiffness: 300,
+          damping: 25,
+          mass: 1,
+        },
+  };
+}
+
 export const gpuLayerHints = {
-  // For elements that animate transform (scale, translate, rotate)
   transform: {
     willChange: "transform",
     backfaceVisibility: "hidden" as const,
     WebkitBackfaceVisibility: "hidden" as const,
   },
-  // For elements that animate opacity
   opacity: {
     willChange: "opacity",
   },
-  // For elements that animate both transform and opacity
   transformAndOpacity: {
     willChange: "transform, opacity",
     backfaceVisibility: "hidden" as const,
     WebkitBackfaceVisibility: "hidden" as const,
   },
-  // For elements that animate layout (width, height) - use sparingly
   layout: {
     willChange: "width, height",
   },
-  // Reset will-change after animation completes
   reset: {
     willChange: "auto",
   },
 };
 
-// Animation frame budgeting - limits concurrent animations to prevent jank
-let activeAnimations = 0;
-const MAX_CONCURRENT_ANIMATIONS = 8;
-
-export const animationFrameBudget = {
-  canStartAnimation: () => activeAnimations < MAX_CONCURRENT_ANIMATIONS,
-  startAnimation: () => {
-    activeAnimations++;
-  },
-  endAnimation: () => {
-    activeAnimations = Math.max(0, activeAnimations - 1);
-  },
-  getActiveCount: () => activeAnimations,
-};
-
-// Performance-aware animation variants that include GPU hints
-export const optimizedAnimations = {
-  // Optimized pill container animations
-  pill: {
-    initial: { ...gpuLayerHints.transformAndOpacity, opacity: 0, scale: 0 },
-    animate: { opacity: 1, scale: 1 },
-    exit: { opacity: 0, scale: 0.95 },
-    transition: springConfig.snappy,
-  },
-  // Optimized hover animations
-  hover: {
-    whileHover: prefersReducedMotion ? {} : { scale: 1.02 },
-    whileTap: { scale: 0.98 },
-    style: gpuLayerHints.transform,
-    transition: springConfig.gentle,
-  },
-  // Optimized slide animations
-  slideIn: {
-    initial: { ...gpuLayerHints.transformAndOpacity, opacity: 0, x: -20 },
-    animate: { opacity: 1, x: 0 },
-    exit: { opacity: 0, x: 20 },
-    transition: springConfig.snappy,
-  },
-  // Optimized fade animations
-  fadeIn: {
-    initial: { ...gpuLayerHints.opacity, opacity: 0 },
-    animate: { opacity: 1 },
-    exit: { opacity: 0 },
-    transition: { duration: PILL_DURATION_FAST },
-  },
-  // Optimized scale animations
-  scaleIn: {
-    initial: { ...gpuLayerHints.transformAndOpacity, opacity: 0, scale: 0.8 },
-    animate: { opacity: 1, scale: 1 },
-    exit: { opacity: 0, scale: 0.8 },
-    transition: springConfig.snappy,
-  },
-};
-
-// CSS class names for GPU layer promotion (can be used in className prop)
-export const gpuLayerClasses = {
-  promote: "gpu-layer-promote",
-  promoteTransform: "gpu-layer-promote-transform",
-  promoteOpacity: "gpu-layer-promote-opacity",
-};
-
-// Add these CSS classes to index.css for GPU layer promotion:
-/*
-.gpu-layer-promote {
-  will-change: transform, opacity;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.gpu-layer-promote-transform {
-  will-change: transform;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.gpu-layer-promote-opacity {
-  will-change: opacity;
-}
-*/
-
-// Pill dimension configurations
-// Note: These are logical dimensions (DPI-aware via Tauri's LogicalSize)
-// Tauri automatically handles scale factor conversion, so these values work correctly
-// across different DPI displays without manual scaling
+// Logical, DPI-aware dimensions. Tauri handles scale-factor conversion.
 export const pillDimensions = {
-  boot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  idle: {
-    width: 140,
-    height: 34,
-    borderRadius: 17,
-  },
-  // Wider idle state when battery icon is shown (icon only, no %)
-  idleWithBattery: {
-    width: 168,
-    height: 34,
-    borderRadius: 17,
-  },
-  // Wider idle state when notifications are present
-  idleWithNotifications: {
-    width: 190,
-    height: 34,
-    borderRadius: 17,
-  },
-  // Battery icon + notifications both present
-  idleWithBatteryAndNotifications: {
-    width: 216,
-    height: 34,
-    borderRadius: 17,
-  },
-  hover: {
-    width: 140,
-    height: 34,
-    borderRadius: 17,
-  },
-  // Hover with battery (same stable dimensions as idle)
-  hoverWithBattery: {
-    width: 168,
-    height: 34,
-    borderRadius: 17,
-  },
-  // Wider hover state when notifications are present
-  hoverWithNotifications: {
-    width: 190,
-    height: 34,
-    borderRadius: 17,
-  },
-  // Battery + notifications both present on hover
-  hoverWithBatteryAndNotifications: {
-    width: 216,
-    height: 34,
-    borderRadius: 17,
-  },
-  notification: {
-    width: 356,
-    height: 78,
-    borderRadius: 24,
-  },
-  expanded: {
-    width: 388,
-    height: 236,
-    borderRadius: 28,
-  },
+  boot: { width: 8, height: 8, borderRadius: 4 },
+  idle: { width: 140, height: 34, borderRadius: 17 },
+  peek: { width: 110, height: 6, borderRadius: 4 },
+  idleWithBattery: { width: 168, height: 34, borderRadius: 17 },
+  idleWithNotifications: { width: 190, height: 34, borderRadius: 17 },
+  idleWithBatteryAndNotifications: { width: 216, height: 34, borderRadius: 17 },
+  hover: { width: 140, height: 34, borderRadius: 17 },
+  hoverWithBattery: { width: 168, height: 34, borderRadius: 17 },
+  hoverWithNotifications: { width: 190, height: 34, borderRadius: 17 },
+  hoverWithBatteryAndNotifications: { width: 216, height: 34, borderRadius: 17 },
+  notification: { width: 356, height: 78, borderRadius: 24 },
+  volumeHud: { width: 240, height: 38, borderRadius: 19 },
+  bluetoothToast: { width: 310, height: 68, borderRadius: 24 },
+  expanded: { width: 388, height: 236, borderRadius: 28 },
 } as const;
 
-// Dimension tokens for consistent reference
-export const PILL_WIDTH_IDLE = pillDimensions.idle.width;
-export const PILL_WIDTH_EXPANDED = pillDimensions.expanded.width;
-export const PILL_HEIGHT_IDLE = pillDimensions.idle.height;
-export const PILL_HEIGHT_EXPANDED = pillDimensions.expanded.height;
-
-// Notification animation configurations
-export const notificationAnimations = {
-  // Toast appearing below pill
-  toast: {
-    initial: prefersReducedMotion
-      ? { opacity: 0 }
-      : { y: 30, opacity: 0, scale: 0.85 },
-    animate: { y: 0, opacity: 1, scale: 1 },
-    exit: prefersReducedMotion
-      ? { opacity: 0 }
-      : { y: -40, opacity: 0, scale: 0.4 },
-  },
-  // Badge appearing in pill
-  badge: {
-    initial: prefersReducedMotion 
-      ? { opacity: 0 } 
-      : { scale: 0, opacity: 0 },
-    animate: { scale: 1, opacity: 1 },
-    exit: prefersReducedMotion 
-      ? { opacity: 0 } 
-      : { scale: 0, opacity: 0 },
-  },
-  // Pulse effect for new notifications (disabled for reduced motion)
-  pulse: prefersReducedMotion 
-    ? {} 
-    : {
-        scale: [1, 1.15, 1],
-        transition: { duration: PILL_DURATION_MEDIUM },
-      },
-  // Spring config for notification animations
-  spring: getReducedMotionTransition({
-    type: "spring" as const,
-    stiffness: 400,
-    damping: 30,
-    mass: 0.8,
-  }),
-  // Gentler spring for absorption animation
-  absorptionSpring: getReducedMotionTransition({
-    type: "spring" as const,
-    stiffness: 300,
-    damping: 25,
-    mass: 1,
-  }),
-};
-
-// Boot animation sequence duration in ms
-export const bootAnimationDuration = {
-  dotAppear: 200,
-  dotToMorphDelay: 100,
-  morphToPill: 600,
-  total: 900,
-};
-
-// Single source of truth: target dimensions + blur/shadow for current interaction state.
-// Use this in one place so hover/expanded/unhover logic stays simple and animations stay smooth.
-export type PillVisualState = "idle" | "hover" | "notification" | "expanded";
-
-export function getPillTargetStyle(
-  state: PillVisualState,
-  options: {
-    hasMedia?: boolean;
-    hasBattery?: boolean;
-    hasNotifications?: boolean;
-  } = {}
-): { width: number; height: number; borderRadius: number; blur: number; shadow: number } {
-  if (state === "expanded") {
-    const d = pillDimensions.expanded;
-    return { ...d, blur: 20, shadow: 0 };
-  }
-
-  if (state === "notification") {
-    const d = pillDimensions.notification;
-    return { ...d, blur: 18, shadow: 0 };
-  }
-
-  const base = pillDimensions.idle;
-
-  // Compute extra width needed for each active indicator (stable across idle and hover)
-  let extraWidth = 0;
-  if (options.hasMedia) extraWidth += 32;
-  if (options.hasBattery) extraWidth += 28;
-  if (options.hasNotifications) extraWidth += 50;
-  if (options.hasBattery && options.hasNotifications) extraWidth -= 2;
-
-  return {
-    width: base.width + extraWidth,
-    height: base.height,
-    borderRadius: base.borderRadius,
-    blur: 14,
-    shadow: 0,
-  };
-}
-
-// Idle pill slot animations (media, timer, notification badge) — enter/exit when active or turned off
-export const idleSlotAnimations = {
-  left: {
-    initial: prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: -10 },
-    animate: { opacity: 1, x: 0 },
-    exit: prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: -10 },
-  },
-  center: {
-    initial: prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.92 },
-    animate: { opacity: 1, scale: 1 },
-    exit: prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.92 },
-  },
-  right: {
-    initial: prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: 10 },
-    animate: { opacity: 1, x: 0 },
-    exit: prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: 10 },
-  },
-  transition: getReducedMotionTransition({
-    type: "spring" as const,
-    stiffness: 520,
-    damping: 36,
-    duration: PILL_DURATION_FAST,
-  }),
-};
+// Canonical target-style calculation lives in hooks/useWindowSync.ts.
+export type PillVisualState =
+  | "idle"
+  | "peek"
+  | "hover"
+  | "notification"
+  | "volume_hud"
+  | "bluetooth"
+  | "expanded";

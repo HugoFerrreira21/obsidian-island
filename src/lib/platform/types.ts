@@ -3,10 +3,18 @@ export interface PlatformCapabilities {
   mediaSession: boolean;
   mediaControls: boolean;
   notifications: boolean;
-  audioDevices: boolean;
-  perAppMixer: boolean;
-  battery: boolean;
-  brightness: boolean;
+  systemVolume: boolean;
+}
+
+export interface MonitorInfo {
+  name: string;
+  label: string;
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+  scaleFactor: number;
+  isPrimary: boolean;
 }
 
 export const UNKNOWN_CAPABILITIES: PlatformCapabilities = {
@@ -14,8 +22,5 @@ export const UNKNOWN_CAPABILITIES: PlatformCapabilities = {
   mediaSession: false,
   mediaControls: false,
   notifications: false,
-  audioDevices: false,
-  perAppMixer: false,
-  battery: false,
-  brightness: false,
+  systemVolume: false,
 };

@@ -177,6 +177,714 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Enables the activate_app_by_aumid command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-activate-app-by-aumid",
+          "markdownDescription": "Enables the activate_app_by_aumid command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the activate_notification command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-activate-notification",
+          "markdownDescription": "Enables the activate_notification command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the adjust_system_volume_delta command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-adjust-system-volume-delta",
+          "markdownDescription": "Enables the adjust_system_volume_delta command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the begin_x_drag command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-begin-x-drag",
+          "markdownDescription": "Enables the begin_x_drag command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the check_autostart_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-check-autostart-enabled",
+          "markdownDescription": "Enables the check_autostart_enabled command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the check_notification_access command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-check-notification-access",
+          "markdownDescription": "Enables the check_notification_access command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the dismiss_notification command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dismiss-notification",
+          "markdownDescription": "Enables the dismiss_notification command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the dispatch_workflow_action command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dispatch-workflow-action",
+          "markdownDescription": "Enables the dispatch_workflow_action command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the end_x_drag command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-end-x-drag",
+          "markdownDescription": "Enables the end_x_drag command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the extract_accent_color command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-extract-accent-color",
+          "markdownDescription": "Enables the extract_accent_color command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_current_media_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-current-media-update",
+          "markdownDescription": "Enables the get_current_media_update command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_foreground_app command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-foreground-app",
+          "markdownDescription": "Enables the get_foreground_app command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_live_activities_snapshot command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-live-activities-snapshot",
+          "markdownDescription": "Enables the get_live_activities_snapshot command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_media_playback_info command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-media-playback-info",
+          "markdownDescription": "Enables the get_media_playback_info command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_media_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-media-session",
+          "markdownDescription": "Enables the get_media_session command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_media_timeline command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-media-timeline",
+          "markdownDescription": "Enables the get_media_timeline command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_notifications command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-notifications",
+          "markdownDescription": "Enables the get_notifications command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_platform_capabilities command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-platform-capabilities",
+          "markdownDescription": "Enables the get_platform_capabilities command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_scale_factor command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-scale-factor",
+          "markdownDescription": "Enables the get_scale_factor command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_system_volume command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-system-volume",
+          "markdownDescription": "Enables the get_system_volume command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_window_blur_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-window-blur-mode",
+          "markdownDescription": "Enables the get_window_blur_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the is_foreground_fullscreen command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-is-foreground-fullscreen",
+          "markdownDescription": "Enables the is_foreground_fullscreen command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_monitors command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-monitors",
+          "markdownDescription": "Enables the list_monitors command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the load_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-load-settings",
+          "markdownDescription": "Enables the load_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the log_frontend_error command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-log-frontend-error",
+          "markdownDescription": "Enables the log_frontend_error command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the media_next command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-media-next",
+          "markdownDescription": "Enables the media_next command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the media_pause command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-media-pause",
+          "markdownDescription": "Enables the media_pause command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the media_play_pause command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-media-play-pause",
+          "markdownDescription": "Enables the media_play_pause command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the media_previous command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-media-previous",
+          "markdownDescription": "Enables the media_previous command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the media_toggle_repeat command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-media-toggle-repeat",
+          "markdownDescription": "Enables the media_toggle_repeat command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the media_toggle_shuffle command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-media-toggle-shuffle",
+          "markdownDescription": "Enables the media_toggle_shuffle command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_downloads_target command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-downloads-target",
+          "markdownDescription": "Enables the open_downloads_target command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_settings_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-settings-window",
+          "markdownDescription": "Enables the open_settings_window command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the patch_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-patch-settings",
+          "markdownDescription": "Enables the patch_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pause_other_sessions command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pause-other-sessions",
+          "markdownDescription": "Enables the pause_other_sessions command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the position_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-position-window",
+          "markdownDescription": "Enables the position_window command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the resize_and_center command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-resize-and-center",
+          "markdownDescription": "Enables the resize_and_center command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the resize_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-resize-window",
+          "markdownDescription": "Enables the resize_window command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-settings",
+          "markdownDescription": "Enables the save_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the seek_media command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-seek-media",
+          "markdownDescription": "Enables the seek_media command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_autostart_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-autostart-enabled",
+          "markdownDescription": "Enables the set_autostart_enabled command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_click_through command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-click-through",
+          "markdownDescription": "Enables the set_click_through command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_hit_test_shape command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-hit-test-shape",
+          "markdownDescription": "Enables the set_hit_test_shape command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_system_volume command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-system-volume",
+          "markdownDescription": "Enables the set_system_volume command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_target_monitor command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-target-monitor",
+          "markdownDescription": "Enables the set_target_monitor command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_window_blur_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-window-blur-mode",
+          "markdownDescription": "Enables the set_window_blur_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_x_offset command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-x-offset",
+          "markdownDescription": "Enables the set_x_offset command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the spotify_cycle_repeat command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-spotify-cycle-repeat",
+          "markdownDescription": "Enables the spotify_cycle_repeat command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the spotify_disconnect command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-spotify-disconnect",
+          "markdownDescription": "Enables the spotify_disconnect command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the spotify_get_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-spotify-get-state",
+          "markdownDescription": "Enables the spotify_get_state command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the spotify_open_uri command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-spotify-open-uri",
+          "markdownDescription": "Enables the spotify_open_uri command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the spotify_save_client_id command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-spotify-save-client-id",
+          "markdownDescription": "Enables the spotify_save_client_id command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the spotify_skip_queue_steps command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-spotify-skip-queue-steps",
+          "markdownDescription": "Enables the spotify_skip_queue_steps command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the spotify_start_auth command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-spotify-start-auth",
+          "markdownDescription": "Enables the spotify_start_auth command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the spotify_toggle_like command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-spotify-toggle-like",
+          "markdownDescription": "Enables the spotify_toggle_like command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the spotify_toggle_shuffle command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-spotify-toggle-shuffle",
+          "markdownDescription": "Enables the spotify_toggle_shuffle command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the step_x_drag command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-step-x-drag",
+          "markdownDescription": "Enables the step_x_drag command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the toggle_mic_mute command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-toggle-mic-mute",
+          "markdownDescription": "Enables the toggle_mic_mute command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the toggle_mute command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-toggle-mute",
+          "markdownDescription": "Enables the toggle_mute command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the activate_app_by_aumid command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-activate-app-by-aumid",
+          "markdownDescription": "Denies the activate_app_by_aumid command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the activate_notification command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-activate-notification",
+          "markdownDescription": "Denies the activate_notification command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the adjust_system_volume_delta command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-adjust-system-volume-delta",
+          "markdownDescription": "Denies the adjust_system_volume_delta command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the begin_x_drag command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-begin-x-drag",
+          "markdownDescription": "Denies the begin_x_drag command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the check_autostart_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-check-autostart-enabled",
+          "markdownDescription": "Denies the check_autostart_enabled command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the check_notification_access command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-check-notification-access",
+          "markdownDescription": "Denies the check_notification_access command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dismiss_notification command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dismiss-notification",
+          "markdownDescription": "Denies the dismiss_notification command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dispatch_workflow_action command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dispatch-workflow-action",
+          "markdownDescription": "Denies the dispatch_workflow_action command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the end_x_drag command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-end-x-drag",
+          "markdownDescription": "Denies the end_x_drag command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the extract_accent_color command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-extract-accent-color",
+          "markdownDescription": "Denies the extract_accent_color command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_current_media_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-current-media-update",
+          "markdownDescription": "Denies the get_current_media_update command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_foreground_app command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-foreground-app",
+          "markdownDescription": "Denies the get_foreground_app command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_live_activities_snapshot command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-live-activities-snapshot",
+          "markdownDescription": "Denies the get_live_activities_snapshot command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_media_playback_info command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-media-playback-info",
+          "markdownDescription": "Denies the get_media_playback_info command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_media_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-media-session",
+          "markdownDescription": "Denies the get_media_session command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_media_timeline command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-media-timeline",
+          "markdownDescription": "Denies the get_media_timeline command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_notifications command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-notifications",
+          "markdownDescription": "Denies the get_notifications command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_platform_capabilities command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-platform-capabilities",
+          "markdownDescription": "Denies the get_platform_capabilities command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_scale_factor command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-scale-factor",
+          "markdownDescription": "Denies the get_scale_factor command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_system_volume command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-system-volume",
+          "markdownDescription": "Denies the get_system_volume command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_window_blur_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-window-blur-mode",
+          "markdownDescription": "Denies the get_window_blur_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the is_foreground_fullscreen command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-is-foreground-fullscreen",
+          "markdownDescription": "Denies the is_foreground_fullscreen command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_monitors command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-monitors",
+          "markdownDescription": "Denies the list_monitors command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the load_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-load-settings",
+          "markdownDescription": "Denies the load_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the log_frontend_error command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-log-frontend-error",
+          "markdownDescription": "Denies the log_frontend_error command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the media_next command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-media-next",
+          "markdownDescription": "Denies the media_next command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the media_pause command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-media-pause",
+          "markdownDescription": "Denies the media_pause command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the media_play_pause command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-media-play-pause",
+          "markdownDescription": "Denies the media_play_pause command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the media_previous command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-media-previous",
+          "markdownDescription": "Denies the media_previous command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the media_toggle_repeat command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-media-toggle-repeat",
+          "markdownDescription": "Denies the media_toggle_repeat command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the media_toggle_shuffle command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-media-toggle-shuffle",
+          "markdownDescription": "Denies the media_toggle_shuffle command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_downloads_target command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-downloads-target",
+          "markdownDescription": "Denies the open_downloads_target command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_settings_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-settings-window",
+          "markdownDescription": "Denies the open_settings_window command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the patch_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-patch-settings",
+          "markdownDescription": "Denies the patch_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pause_other_sessions command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pause-other-sessions",
+          "markdownDescription": "Denies the pause_other_sessions command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the position_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-position-window",
+          "markdownDescription": "Denies the position_window command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the resize_and_center command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-resize-and-center",
+          "markdownDescription": "Denies the resize_and_center command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the resize_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-resize-window",
+          "markdownDescription": "Denies the resize_window command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-settings",
+          "markdownDescription": "Denies the save_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the seek_media command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-seek-media",
+          "markdownDescription": "Denies the seek_media command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_autostart_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-autostart-enabled",
+          "markdownDescription": "Denies the set_autostart_enabled command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_click_through command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-click-through",
+          "markdownDescription": "Denies the set_click_through command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_hit_test_shape command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-hit-test-shape",
+          "markdownDescription": "Denies the set_hit_test_shape command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_system_volume command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-system-volume",
+          "markdownDescription": "Denies the set_system_volume command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_target_monitor command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-target-monitor",
+          "markdownDescription": "Denies the set_target_monitor command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_window_blur_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-window-blur-mode",
+          "markdownDescription": "Denies the set_window_blur_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_x_offset command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-x-offset",
+          "markdownDescription": "Denies the set_x_offset command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the spotify_cycle_repeat command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-spotify-cycle-repeat",
+          "markdownDescription": "Denies the spotify_cycle_repeat command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the spotify_disconnect command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-spotify-disconnect",
+          "markdownDescription": "Denies the spotify_disconnect command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the spotify_get_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-spotify-get-state",
+          "markdownDescription": "Denies the spotify_get_state command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the spotify_open_uri command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-spotify-open-uri",
+          "markdownDescription": "Denies the spotify_open_uri command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the spotify_save_client_id command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-spotify-save-client-id",
+          "markdownDescription": "Denies the spotify_save_client_id command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the spotify_skip_queue_steps command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-spotify-skip-queue-steps",
+          "markdownDescription": "Denies the spotify_skip_queue_steps command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the spotify_start_auth command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-spotify-start-auth",
+          "markdownDescription": "Denies the spotify_start_auth command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the spotify_toggle_like command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-spotify-toggle-like",
+          "markdownDescription": "Denies the spotify_toggle_like command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the spotify_toggle_shuffle command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-spotify-toggle-shuffle",
+          "markdownDescription": "Denies the spotify_toggle_shuffle command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the step_x_drag command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-step-x-drag",
+          "markdownDescription": "Denies the step_x_drag command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the toggle_mic_mute command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-toggle-mic-mute",
+          "markdownDescription": "Denies the toggle_mic_mute command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the toggle_mute command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-toggle-mute",
+          "markdownDescription": "Denies the toggle_mute command without any pre-configured scope."
+        },
+        {
           "description": "This permission set configures if your\napplication can enable or disable auto\nstarting the application on boot.\n\n#### Granted Permissions\n\nIt allows all to check, enable and\ndisable the automatic start on boot.\n\n\n#### This default permission set includes:\n\n- `allow-enable`\n- `allow-disable`\n- `allow-is-enabled`",
           "type": "string",
           "const": "autostart:default",
@@ -225,10 +933,10 @@
           "markdownDescription": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`"
         },
         {
-          "description": "Default permissions for the plugin.\n#### This default permission set includes:\n\n- `allow-version`\n- `allow-name`\n- `allow-tauri-version`\n- `allow-identifier`\n- `allow-bundle-type`\n- `allow-register-listener`\n- `allow-remove-listener`",
+          "description": "Default permissions for the plugin.\n#### This default permission set includes:\n\n- `allow-version`\n- `allow-name`\n- `allow-tauri-version`\n- `allow-identifier`\n- `allow-bundle-type`\n- `allow-register-listener`\n- `allow-remove-listener`\n- `allow-supports-multiple-windows`",
           "type": "string",
           "const": "core:app:default",
-          "markdownDescription": "Default permissions for the plugin.\n#### This default permission set includes:\n\n- `allow-version`\n- `allow-name`\n- `allow-tauri-version`\n- `allow-identifier`\n- `allow-bundle-type`\n- `allow-register-listener`\n- `allow-remove-listener`"
+          "markdownDescription": "Default permissions for the plugin.\n#### This default permission set includes:\n\n- `allow-version`\n- `allow-name`\n- `allow-tauri-version`\n- `allow-identifier`\n- `allow-bundle-type`\n- `allow-register-listener`\n- `allow-remove-listener`\n- `allow-supports-multiple-windows`"
         },
         {
           "description": "Enables the app_hide command without any pre-configured scope.",
@@ -255,10 +963,22 @@
           "markdownDescription": "Enables the default_window_icon command without any pre-configured scope."
         },
         {
+          "description": "Enables the exit command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:app:allow-exit",
+          "markdownDescription": "Enables the exit command without any pre-configured scope."
+        },
+        {
           "description": "Enables the fetch_data_store_identifiers command without any pre-configured scope.",
           "type": "string",
           "const": "core:app:allow-fetch-data-store-identifiers",
           "markdownDescription": "Enables the fetch_data_store_identifiers command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the fetch_profile_identifiers command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:app:allow-fetch-profile-identifiers",
+          "markdownDescription": "Enables the fetch_profile_identifiers command without any pre-configured scope."
         },
         {
           "description": "Enables the identifier command without any pre-configured scope.",
@@ -291,6 +1011,12 @@
           "markdownDescription": "Enables the remove_listener command without any pre-configured scope."
         },
         {
+          "description": "Enables the remove_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:app:allow-remove-profile",
+          "markdownDescription": "Enables the remove_profile command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_app_theme command without any pre-configured scope.",
           "type": "string",
           "const": "core:app:allow-set-app-theme",
@@ -301,6 +1027,12 @@
           "type": "string",
           "const": "core:app:allow-set-dock-visibility",
           "markdownDescription": "Enables the set_dock_visibility command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the supports_multiple_windows command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:app:allow-supports-multiple-windows",
+          "markdownDescription": "Enables the supports_multiple_windows command without any pre-configured scope."
         },
         {
           "description": "Enables the tauri_version command without any pre-configured scope.",
@@ -339,10 +1071,22 @@
           "markdownDescription": "Denies the default_window_icon command without any pre-configured scope."
         },
         {
+          "description": "Denies the exit command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:app:deny-exit",
+          "markdownDescription": "Denies the exit command without any pre-configured scope."
+        },
+        {
           "description": "Denies the fetch_data_store_identifiers command without any pre-configured scope.",
           "type": "string",
           "const": "core:app:deny-fetch-data-store-identifiers",
           "markdownDescription": "Denies the fetch_data_store_identifiers command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the fetch_profile_identifiers command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:app:deny-fetch-profile-identifiers",
+          "markdownDescription": "Denies the fetch_profile_identifiers command without any pre-configured scope."
         },
         {
           "description": "Denies the identifier command without any pre-configured scope.",
@@ -375,6 +1119,12 @@
           "markdownDescription": "Denies the remove_listener command without any pre-configured scope."
         },
         {
+          "description": "Denies the remove_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:app:deny-remove-profile",
+          "markdownDescription": "Denies the remove_profile command without any pre-configured scope."
+        },
+        {
           "description": "Denies the set_app_theme command without any pre-configured scope.",
           "type": "string",
           "const": "core:app:deny-set-app-theme",
@@ -385,6 +1135,12 @@
           "type": "string",
           "const": "core:app:deny-set-dock-visibility",
           "markdownDescription": "Denies the set_dock_visibility command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the supports_multiple_windows command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:app:deny-supports-multiple-windows",
+          "markdownDescription": "Denies the supports_multiple_windows command without any pre-configured scope."
         },
         {
           "description": "Denies the tauri_version command without any pre-configured scope.",
@@ -789,10 +1545,10 @@
           "markdownDescription": "Denies the text command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin, which enables all commands.\n#### This default permission set includes:\n\n- `allow-resolve-directory`\n- `allow-resolve`\n- `allow-normalize`\n- `allow-join`\n- `allow-dirname`\n- `allow-extname`\n- `allow-basename`\n- `allow-is-absolute`",
+          "description": "Default permissions for the plugin, which enables all commands.\n#### This default permission set includes:\n\n- `allow-resolve-directory`\n- `allow-resolve-external-bin`\n- `allow-resolve`\n- `allow-normalize`\n- `allow-join`\n- `allow-dirname`\n- `allow-extname`\n- `allow-basename`\n- `allow-is-absolute`",
           "type": "string",
           "const": "core:path:default",
-          "markdownDescription": "Default permissions for the plugin, which enables all commands.\n#### This default permission set includes:\n\n- `allow-resolve-directory`\n- `allow-resolve`\n- `allow-normalize`\n- `allow-join`\n- `allow-dirname`\n- `allow-extname`\n- `allow-basename`\n- `allow-is-absolute`"
+          "markdownDescription": "Default permissions for the plugin, which enables all commands.\n#### This default permission set includes:\n\n- `allow-resolve-directory`\n- `allow-resolve-external-bin`\n- `allow-resolve`\n- `allow-normalize`\n- `allow-join`\n- `allow-dirname`\n- `allow-extname`\n- `allow-basename`\n- `allow-is-absolute`"
         },
         {
           "description": "Enables the basename command without any pre-configured scope.",
@@ -843,6 +1599,12 @@
           "markdownDescription": "Enables the resolve_directory command without any pre-configured scope."
         },
         {
+          "description": "Enables the resolve_external_bin command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:path:allow-resolve-external-bin",
+          "markdownDescription": "Enables the resolve_external_bin command without any pre-configured scope."
+        },
+        {
           "description": "Denies the basename command without any pre-configured scope.",
           "type": "string",
           "const": "core:path:deny-basename",
@@ -891,6 +1653,12 @@
           "markdownDescription": "Denies the resolve_directory command without any pre-configured scope."
         },
         {
+          "description": "Denies the resolve_external_bin command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:path:deny-resolve-external-bin",
+          "markdownDescription": "Denies the resolve_external_bin command without any pre-configured scope."
+        },
+        {
           "description": "Default permissions for the plugin, which enables all commands.\n#### This default permission set includes:\n\n- `allow-close`",
           "type": "string",
           "const": "core:resources:default",
@@ -909,10 +1677,10 @@
           "markdownDescription": "Denies the close command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin, which enables all commands.\n#### This default permission set includes:\n\n- `allow-new`\n- `allow-get-by-id`\n- `allow-remove-by-id`\n- `allow-set-icon`\n- `allow-set-menu`\n- `allow-set-tooltip`\n- `allow-set-title`\n- `allow-set-visible`\n- `allow-set-temp-dir-path`\n- `allow-set-icon-as-template`\n- `allow-set-show-menu-on-left-click`",
+          "description": "Default permissions for the plugin, which enables all commands.\n#### This default permission set includes:\n\n- `allow-new`\n- `allow-get-by-id`\n- `allow-remove-by-id`\n- `allow-set-icon`\n- `allow-set-menu`\n- `allow-set-tooltip`\n- `allow-set-title`\n- `allow-set-visible`\n- `allow-set-temp-dir-path`\n- `allow-set-icon-templated`\n- `allow-set-native-icon`\n- `allow-set-show-menu-on-left-click`\n- `allow-set-show-menu-on-right-click`\n- `allow-show-menu`\n- `allow-set-icon-as-template`\n- `allow-set-icon-with-as-template`",
           "type": "string",
           "const": "core:tray:default",
-          "markdownDescription": "Default permissions for the plugin, which enables all commands.\n#### This default permission set includes:\n\n- `allow-new`\n- `allow-get-by-id`\n- `allow-remove-by-id`\n- `allow-set-icon`\n- `allow-set-menu`\n- `allow-set-tooltip`\n- `allow-set-title`\n- `allow-set-visible`\n- `allow-set-temp-dir-path`\n- `allow-set-icon-as-template`\n- `allow-set-show-menu-on-left-click`"
+          "markdownDescription": "Default permissions for the plugin, which enables all commands.\n#### This default permission set includes:\n\n- `allow-new`\n- `allow-get-by-id`\n- `allow-remove-by-id`\n- `allow-set-icon`\n- `allow-set-menu`\n- `allow-set-tooltip`\n- `allow-set-title`\n- `allow-set-visible`\n- `allow-set-temp-dir-path`\n- `allow-set-icon-templated`\n- `allow-set-native-icon`\n- `allow-set-show-menu-on-left-click`\n- `allow-set-show-menu-on-right-click`\n- `allow-show-menu`\n- `allow-set-icon-as-template`\n- `allow-set-icon-with-as-template`"
         },
         {
           "description": "Enables the get_by_id command without any pre-configured scope.",
@@ -945,16 +1713,40 @@
           "markdownDescription": "Enables the set_icon_as_template command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_icon_templated command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:tray:allow-set-icon-templated",
+          "markdownDescription": "Enables the set_icon_templated command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_icon_with_as_template command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:tray:allow-set-icon-with-as-template",
+          "markdownDescription": "Enables the set_icon_with_as_template command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_menu command without any pre-configured scope.",
           "type": "string",
           "const": "core:tray:allow-set-menu",
           "markdownDescription": "Enables the set_menu command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_native_icon command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:tray:allow-set-native-icon",
+          "markdownDescription": "Enables the set_native_icon command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_show_menu_on_left_click command without any pre-configured scope.",
           "type": "string",
           "const": "core:tray:allow-set-show-menu-on-left-click",
           "markdownDescription": "Enables the set_show_menu_on_left_click command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_show_menu_on_right_click command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:tray:allow-set-show-menu-on-right-click",
+          "markdownDescription": "Enables the set_show_menu_on_right_click command without any pre-configured scope."
         },
         {
           "description": "Enables the set_temp_dir_path command without any pre-configured scope.",
@@ -979,6 +1771,12 @@
           "type": "string",
           "const": "core:tray:allow-set-visible",
           "markdownDescription": "Enables the set_visible command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the show_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:tray:allow-show-menu",
+          "markdownDescription": "Enables the show_menu command without any pre-configured scope."
         },
         {
           "description": "Denies the get_by_id command without any pre-configured scope.",
@@ -1011,16 +1809,40 @@
           "markdownDescription": "Denies the set_icon_as_template command without any pre-configured scope."
         },
         {
+          "description": "Denies the set_icon_templated command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:tray:deny-set-icon-templated",
+          "markdownDescription": "Denies the set_icon_templated command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_icon_with_as_template command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:tray:deny-set-icon-with-as-template",
+          "markdownDescription": "Denies the set_icon_with_as_template command without any pre-configured scope."
+        },
+        {
           "description": "Denies the set_menu command without any pre-configured scope.",
           "type": "string",
           "const": "core:tray:deny-set-menu",
           "markdownDescription": "Denies the set_menu command without any pre-configured scope."
         },
         {
+          "description": "Denies the set_native_icon command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:tray:deny-set-native-icon",
+          "markdownDescription": "Denies the set_native_icon command without any pre-configured scope."
+        },
+        {
           "description": "Denies the set_show_menu_on_left_click command without any pre-configured scope.",
           "type": "string",
           "const": "core:tray:deny-set-show-menu-on-left-click",
           "markdownDescription": "Denies the set_show_menu_on_left_click command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_show_menu_on_right_click command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:tray:deny-set-show-menu-on-right-click",
+          "markdownDescription": "Denies the set_show_menu_on_right_click command without any pre-configured scope."
         },
         {
           "description": "Denies the set_temp_dir_path command without any pre-configured scope.",
@@ -1045,6 +1867,12 @@
           "type": "string",
           "const": "core:tray:deny-set-visible",
           "markdownDescription": "Denies the set_visible command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the show_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:tray:deny-show-menu",
+          "markdownDescription": "Denies the show_menu command without any pre-configured scope."
         },
         {
           "description": "Default permissions for the plugin.\n#### This default permission set includes:\n\n- `allow-get-all-webviews`\n- `allow-webview-position`\n- `allow-webview-size`\n- `allow-internal-toggle-devtools`",
@@ -1269,10 +2097,16 @@
           "markdownDescription": "Denies the webview_size command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin.\n#### This default permission set includes:\n\n- `allow-get-all-windows`\n- `allow-scale-factor`\n- `allow-inner-position`\n- `allow-outer-position`\n- `allow-inner-size`\n- `allow-outer-size`\n- `allow-is-fullscreen`\n- `allow-is-minimized`\n- `allow-is-maximized`\n- `allow-is-focused`\n- `allow-is-decorated`\n- `allow-is-resizable`\n- `allow-is-maximizable`\n- `allow-is-minimizable`\n- `allow-is-closable`\n- `allow-is-visible`\n- `allow-is-enabled`\n- `allow-title`\n- `allow-current-monitor`\n- `allow-primary-monitor`\n- `allow-monitor-from-point`\n- `allow-available-monitors`\n- `allow-cursor-position`\n- `allow-theme`\n- `allow-is-always-on-top`\n- `allow-internal-toggle-maximize`",
+          "description": "Default permissions for the plugin.\n#### This default permission set includes:\n\n- `allow-get-all-windows`\n- `allow-scale-factor`\n- `allow-inner-position`\n- `allow-outer-position`\n- `allow-inner-size`\n- `allow-outer-size`\n- `allow-is-fullscreen`\n- `allow-is-minimized`\n- `allow-is-maximized`\n- `allow-is-focused`\n- `allow-is-decorated`\n- `allow-is-resizable`\n- `allow-is-maximizable`\n- `allow-is-minimizable`\n- `allow-is-closable`\n- `allow-is-visible`\n- `allow-is-enabled`\n- `allow-title`\n- `allow-current-monitor`\n- `allow-primary-monitor`\n- `allow-monitor-from-point`\n- `allow-available-monitors`\n- `allow-cursor-position`\n- `allow-theme`\n- `allow-is-always-on-top`\n- `allow-activity-name`\n- `allow-scene-identifier`\n- `allow-internal-toggle-maximize`",
           "type": "string",
           "const": "core:window:default",
-          "markdownDescription": "Default permissions for the plugin.\n#### This default permission set includes:\n\n- `allow-get-all-windows`\n- `allow-scale-factor`\n- `allow-inner-position`\n- `allow-outer-position`\n- `allow-inner-size`\n- `allow-outer-size`\n- `allow-is-fullscreen`\n- `allow-is-minimized`\n- `allow-is-maximized`\n- `allow-is-focused`\n- `allow-is-decorated`\n- `allow-is-resizable`\n- `allow-is-maximizable`\n- `allow-is-minimizable`\n- `allow-is-closable`\n- `allow-is-visible`\n- `allow-is-enabled`\n- `allow-title`\n- `allow-current-monitor`\n- `allow-primary-monitor`\n- `allow-monitor-from-point`\n- `allow-available-monitors`\n- `allow-cursor-position`\n- `allow-theme`\n- `allow-is-always-on-top`\n- `allow-internal-toggle-maximize`"
+          "markdownDescription": "Default permissions for the plugin.\n#### This default permission set includes:\n\n- `allow-get-all-windows`\n- `allow-scale-factor`\n- `allow-inner-position`\n- `allow-outer-position`\n- `allow-inner-size`\n- `allow-outer-size`\n- `allow-is-fullscreen`\n- `allow-is-minimized`\n- `allow-is-maximized`\n- `allow-is-focused`\n- `allow-is-decorated`\n- `allow-is-resizable`\n- `allow-is-maximizable`\n- `allow-is-minimizable`\n- `allow-is-closable`\n- `allow-is-visible`\n- `allow-is-enabled`\n- `allow-title`\n- `allow-current-monitor`\n- `allow-primary-monitor`\n- `allow-monitor-from-point`\n- `allow-available-monitors`\n- `allow-cursor-position`\n- `allow-theme`\n- `allow-is-always-on-top`\n- `allow-activity-name`\n- `allow-scene-identifier`\n- `allow-internal-toggle-maximize`"
+        },
+        {
+          "description": "Enables the activity_name command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:window:allow-activity-name",
+          "markdownDescription": "Enables the activity_name command without any pre-configured scope."
         },
         {
           "description": "Enables the available_monitors command without any pre-configured scope.",
@@ -1467,6 +2301,12 @@
           "markdownDescription": "Enables the scale_factor command without any pre-configured scope."
         },
         {
+          "description": "Enables the scene_identifier command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:window:allow-scene-identifier",
+          "markdownDescription": "Enables the scene_identifier command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_always_on_bottom command without any pre-configured scope.",
           "type": "string",
           "const": "core:window:allow-set-always-on-bottom",
@@ -1567,6 +2407,12 @@
           "type": "string",
           "const": "core:window:allow-set-fullscreen",
           "markdownDescription": "Enables the set_fullscreen command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_fullscreen_on_monitor command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:window:allow-set-fullscreen-on-monitor",
+          "markdownDescription": "Enables the set_fullscreen_on_monitor command without any pre-configured scope."
         },
         {
           "description": "Enables the set_icon command without any pre-configured scope.",
@@ -1729,6 +2575,12 @@
           "type": "string",
           "const": "core:window:allow-unminimize",
           "markdownDescription": "Enables the unminimize command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the activity_name command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:window:deny-activity-name",
+          "markdownDescription": "Denies the activity_name command without any pre-configured scope."
         },
         {
           "description": "Denies the available_monitors command without any pre-configured scope.",
@@ -1923,6 +2775,12 @@
           "markdownDescription": "Denies the scale_factor command without any pre-configured scope."
         },
         {
+          "description": "Denies the scene_identifier command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:window:deny-scene-identifier",
+          "markdownDescription": "Denies the scene_identifier command without any pre-configured scope."
+        },
+        {
           "description": "Denies the set_always_on_bottom command without any pre-configured scope.",
           "type": "string",
           "const": "core:window:deny-set-always-on-bottom",
@@ -2023,6 +2881,12 @@
           "type": "string",
           "const": "core:window:deny-set-fullscreen",
           "markdownDescription": "Denies the set_fullscreen command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_fullscreen_on_monitor command without any pre-configured scope.",
+          "type": "string",
+          "const": "core:window:deny-set-fullscreen-on-monitor",
+          "markdownDescription": "Denies the set_fullscreen_on_monitor command without any pre-configured scope."
         },
         {
           "description": "Denies the set_icon command without any pre-configured scope.",
@@ -2185,6 +3049,24 @@
           "type": "string",
           "const": "core:window:deny-unminimize",
           "markdownDescription": "Denies the unminimize command without any pre-configured scope."
+        },
+        {
+          "description": "Allows the log command\n#### This default permission set includes:\n\n- `allow-log`",
+          "type": "string",
+          "const": "log:default",
+          "markdownDescription": "Allows the log command\n#### This default permission set includes:\n\n- `allow-log`"
+        },
+        {
+          "description": "Enables the log command without any pre-configured scope.",
+          "type": "string",
+          "const": "log:allow-log",
+          "markdownDescription": "Enables the log command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the log command without any pre-configured scope.",
+          "type": "string",
+          "const": "log:deny-log",
+          "markdownDescription": "Denies the log command without any pre-configured scope."
         }
       ]
     },

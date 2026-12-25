@@ -135,12 +135,12 @@ export function ScreenReaderLiveRegions({ polite, assertive }: ScreenReaderLiveR
     },
     createElement(
       "div",
-      { "aria-live": "polite", "aria-atomic": "true" },
+      { role: "status", "aria-live": "polite", "aria-atomic": "true" },
       polite || ""
     ),
     createElement(
       "div",
-      { "aria-live": "assertive", "aria-atomic": "true" },
+      { role: "alert", "aria-live": "assertive", "aria-atomic": "true" },
       assertive || ""
     )
   );

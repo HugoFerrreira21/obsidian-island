@@ -1,6 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { platformApi } from "../lib/platform";
 import { useAdaptivePolling } from "./useAdaptivePolling";
+import { createLogger } from "../lib/logger";
+
+const log = createLogger("volume");
 
 // =============================================================================
 // Types
@@ -67,19 +70,35 @@ export function useVolume(pollInterval = 5000): UseVolumeReturn {
     setIsLoading(false);
   }, [fetchVolume]);
 
-  // Set volume level
+  // Set volume level. IPC rejections are caught here so fire-and-forget
+  // callers (pointermove drags, wheel) never produce unhandled rejections.
   const setVolume = useCallback(async (level: number) => {
     const clampedLevel = Math.max(0, Math.min(100, Math.round(level)));
-    await platformApi.setSystemVolume(clampedLevel);
-    setVolumeState(prev => ({ ...prev, level: clampedLevel }));
+    try {
+      await platformApi.setSystemVolume(clampedLevel);
+    } catch (e) {
+      log.warn("set_system_volume failed", e);
+      return;
+    }
+    setVolumeState(prev =>
+      prev.level === clampedLevel ? prev : { ...prev, level: clampedLevel }
+    );
     triggerActivity(); // Mark user as active
   }, [triggerActivity]);
 
-  // Toggle mute
+  // Toggle mute (rejections caught: see setVolume)
   const toggleMute = useCallback(async () => {
-    const newMuted = await platformApi.toggleMute();
+    let newMuted: boolean | null;
+    try {
+      newMuted = await platformApi.toggleMute();
+    } catch (e) {
+      log.warn("toggle_mute failed", e);
+      return;
+    }
     if (newMuted !== null) {
-      setVolumeState(prev => ({ ...prev, isMuted: newMuted }));
+      setVolumeState(prev =>
+        prev.isMuted === newMuted ? prev : { ...prev, isMuted: newMuted }
+      );
     }
     triggerActivity(); // Mark user as active
   }, [triggerActivity]);

@@ -6,7 +6,7 @@ export default {
   ],
   theme: {
     extend: {
-      // Design tokens for PILLAR
+      // Design tokens for Obsidian Island
       colors: {
         // Semantic color palette
         'pill-bg': {
@@ -16,7 +16,7 @@ export default {
         },
         'pill-border': 'rgba(255, 255, 255, 0.08)',
         'pill-accent': {
-          DEFAULT: '#EB0028', // PILLAR red
+          DEFAULT: '#EB0028', // Obsidian Island accent red
           muted: 'rgba(235, 0, 40, 0.95)',
         },
         'pill-danger': {

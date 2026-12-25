@@ -78,7 +78,9 @@ export function useCrashRecovery(
   useEffect(() => {
     isMountedRef.current = true;
     try {
-      const saved = localStorage.getItem("pillar_crash_history");
+      const saved =
+        localStorage.getItem("obsidian_crash_history") ??
+        localStorage.getItem("pillar_crash_history");
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
@@ -111,7 +113,7 @@ export function useCrashRecovery(
   // Save crash history to localStorage
   const saveCrashHistory = useCallback((history: CrashReport[]) => {
     try {
-      localStorage.setItem("pillar_crash_history", JSON.stringify(history));
+      localStorage.setItem("obsidian_crash_history", JSON.stringify(history));
     } catch {
       // Ignore localStorage errors
     }
@@ -252,6 +254,7 @@ export function useCrashRecovery(
   const clearCrashHistory = useCallback(() => {
     setCrashHistory([]);
     saveCrashHistory([]);
+    localStorage.removeItem("obsidian_crash_history");
     localStorage.removeItem("pillar_crash_history");
   }, [saveCrashHistory]);
 

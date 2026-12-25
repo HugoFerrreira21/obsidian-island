@@ -1,0 +1,28 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "settings",
+  "description": "Reduced capabilities for the Obsidian Island settings window",
+  "windows": ["settings"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-hide",
+    "core:window:allow-close",
+    "allow-set-x-offset",
+    "allow-list-monitors",
+    "allow-set-target-monitor",
+    "allow-get-foreground-app",
+    "allow-load-settings",
+    "allow-save-settings",
+    "allow-patch-settings",
+    "allow-spotify-get-state",
+    "allow-spotify-start-auth",
+    "allow-spotify-disconnect",
+    "allow-spotify-open-uri",
+    "allow-check-autostart-enabled",
+    "allow-set-autostart-enabled",
+    "allow-log-frontend-error"
+  ]
+}

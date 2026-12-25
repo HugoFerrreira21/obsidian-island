@@ -3,12 +3,11 @@ use super::PlatformCapabilities;
 pub fn capabilities() -> PlatformCapabilities {
     PlatformCapabilities {
         platform: "linux".to_string(),
-        media_session: true,
-        media_controls: true,
+        // Media session/commands are Windows-only stubs on this platform for
+        // now: do not advertise them until real implementations exist.
+        media_session: false,
+        media_controls: false,
         notifications: false,
-        audio_devices: false,
-        per_app_mixer: false,
-        battery: true,
-        brightness: false,
+        system_volume: false,
     }
 }

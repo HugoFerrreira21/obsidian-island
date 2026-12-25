@@ -5,13 +5,9 @@ use tauri::Emitter;
 #[serde(rename_all = "snake_case")]
 pub enum WorkflowActionId {
     ToggleExpand,
-    OpenTimerTab,
     OpenMediaTab,
     OpenNotificationsTab,
     OpenSettingsTab,
-    OpenPrismTab,
-    OpenProductivityTab,
-    QuickAddTask,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

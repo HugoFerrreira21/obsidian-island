@@ -1,12 +1,11 @@
 [package]
-name = "apple-dynamic-island"
+name = "obsidian-island"
 version = "1.0.0"
-description = "Dynamic Island-style system overlay for Windows"
-authors = ["you"]
+description = "Obsidian Island — Dynamic Island-style system overlay for Windows"
 edition = "2021"
 
 [lib]
-name = "pillar_lib"
+name = "obsidian_island_lib"
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [build-dependencies]
@@ -15,17 +14,25 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-autostart = "2"
+tauri-plugin-log = "2"
+log = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 once_cell = "1.20"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-# System monitor (CPU / RAM) — cross-platform
-sysinfo = "0.33"
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.8"
+png = "0.17"
+url = "2.5"
+dirs = "6"
+
+[target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = "=2.3.0"
 
 # Windows-only deps (Android builds must not pull these)
 [target.'cfg(target_os = "windows")'.dependencies]
-# Brightness (WMI on Windows laptops, DDC/CI fallback in our code)
-brightness = "0.8"
+window-vibrancy = "0.6"
+windows-core = "0.58"
 
 [target.'cfg(target_os = "windows")'.dependencies.windows]
 version = "0.58"
@@ -33,25 +40,19 @@ features = [
   # Core
   "Win32_Foundation",
   "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Accessibility",
   "Win32_Graphics_Gdi",
+  "Win32_Graphics_Dwm",
   # Media Session (for now playing info)
   "Media_Control",
-  # Audio (for volume control + device enumeration)
+  # Audio (system master volume)
   "Win32_Media_Audio",
   "Win32_Media_Audio_Endpoints",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
-  "Win32_Devices_Properties",
-  # Property Store for device friendly names
-  "Win32_UI_Shell_PropertiesSystem",
   # Activate app from notification (IApplicationActivationManager)
   "Win32_UI_Shell",
-  "Win32_Devices_FunctionDiscovery",
-  # Brightness control (DDC/CI for monitors)
-  "Win32_Devices_Display",
-  # Battery / Power (Win32 - simple, no WinRT apartment needed)
-  "Win32_System_Power",
-  # Foreground app context for Prism (window title + exe name; no screenshots)
+  # Foreground app context & fullscreen detection
   "Win32_System_Threading",
   # Async support
   "Foundation",
@@ -62,4 +63,16 @@ features = [
   "UI_Notifications",
   "UI_Notifications_Management",
   "ApplicationModel",
+  "ApplicationModel_Core",
+  "Management_Deployment",
+  # Live Activities (Bluetooth DeviceWatcher, Registry Privacy ConsentStore, Downloads Watcher)
+  "Devices_Enumeration",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Security_Cryptography",
+  "Win32_System_IO",
+  "Win32_System_Registry",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_Networking_WinHttp",
 ]

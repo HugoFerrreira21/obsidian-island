@@ -1,9 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 
-// =============================================================================
-// Types
-// =============================================================================
-
 export type FeatureStatus = "available" | "unavailable" | "degraded" | "checking";
 
 export interface FeatureState {
@@ -19,195 +15,197 @@ export interface GracefulDegradationConfig {
 }
 
 export interface UseGracefulDegradationReturn {
-  // Feature status tracking
   getFeatureStatus: (featureName: string) => FeatureState;
   setFeatureStatus: (featureName: string, status: FeatureStatus, error?: string) => void;
-  
-  // Retry logic
+  registerRetryHandler: (featureName: string, handler: () => Promise<void>) => () => void;
   retryFeature: (featureName: string) => Promise<void>;
-  
-  // Global app state
   isOnline: boolean;
   isDegraded: boolean;
   unavailableFeatures: string[];
-  
-  // Error handling
   handleError: (featureName: string, error: Error | string) => void;
   clearError: (featureName: string) => void;
 }
 
-// =============================================================================
-// Hook
-// =============================================================================
+type FeatureStateUpdater = (current: Map<string, FeatureState>) => Map<string, FeatureState>;
+type RetryHandler = () => Promise<void>;
+
+const CHECKING_STATE: FeatureState = {
+  status: "checking",
+  lastChecked: 0,
+  retryCount: 0,
+};
 
 export function useGracefulDegradation(
   config: GracefulDegradationConfig = {}
 ): UseGracefulDegradationReturn {
-  const {
-    maxRetries = 3,
-    retryDelay = 2000,
-  } = config;
-
+  const { maxRetries = 3, retryDelay = 2000 } = config;
   const [featureStates, setFeatureStates] = useState<Map<string, FeatureState>>(new Map());
   const [isOnline, setIsOnline] = useState(true);
-  const retryTimeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-  // Mirror of featureStates so callbacks can read the latest snapshot without
-  // depending on the state (which would re-create handleError on every render).
   const featureStatesRef = useRef(featureStates);
-  featureStatesRef.current = featureStates;
+  const retryTimeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const retryHandlersRef = useRef<Map<string, RetryHandler>>(new Map());
+  const retryFeatureRef = useRef<(featureName: string) => Promise<void>>(async () => {});
+  const handleErrorRef = useRef<(featureName: string, error: Error | string) => void>(() => {});
+  const mountedRef = useRef(true);
 
-  // Check online status
+  const updateFeatureStates = useCallback((updater: FeatureStateUpdater) => {
+    const next = updater(featureStatesRef.current);
+    featureStatesRef.current = next;
+    if (mountedRef.current) setFeatureStates(next);
+  }, []);
+
   useEffect(() => {
+    mountedRef.current = true;
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
-
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
-
-    // Initial check
     setIsOnline(navigator.onLine);
 
     return () => {
+      mountedRef.current = false;
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      retryTimeoutsRef.current.forEach((timeout) => clearTimeout(timeout));
+      retryTimeoutsRef.current.clear();
+      retryHandlersRef.current.clear();
     };
   }, []);
 
-  // Get feature status
   const getFeatureStatus = useCallback((featureName: string): FeatureState => {
-    return featureStates.get(featureName) || {
-      status: "checking",
+    return featureStatesRef.current.get(featureName) ?? {
+      ...CHECKING_STATE,
       lastChecked: Date.now(),
-      retryCount: 0,
     };
-  }, [featureStates]);
+  }, []);
 
-  // Set feature status
   const setFeatureStatus = useCallback((
     featureName: string,
     status: FeatureStatus,
     error?: string
   ) => {
-    setFeatureStates(prev => {
-      const newState = new Map(prev);
-      const existing = newState.get(featureName);
-      
-      newState.set(featureName, {
+    updateFeatureStates((previous) => {
+      const next = new Map(previous);
+      const existing = next.get(featureName);
+      next.set(featureName, {
         status,
         lastChecked: Date.now(),
-        retryCount: existing?.retryCount || 0,
+        retryCount: existing?.retryCount ?? 0,
         error,
       });
-      
-      return newState;
+      return next;
     });
+  }, [updateFeatureStates]);
+
+  const clearRetryTimeout = useCallback((featureName: string) => {
+    const existing = retryTimeoutsRef.current.get(featureName);
+    if (existing) clearTimeout(existing);
+    retryTimeoutsRef.current.delete(featureName);
   }, []);
 
-  // Handle errors with automatic retry logic
+  const clearError = useCallback((featureName: string) => {
+    clearRetryTimeout(featureName);
+    updateFeatureStates((previous) => {
+      const next = new Map(previous);
+      next.set(featureName, {
+        status: "available",
+        lastChecked: Date.now(),
+        retryCount: 0,
+      });
+      return next;
+    });
+  }, [clearRetryTimeout, updateFeatureStates]);
+
+  const retryFeature = useCallback(async (featureName: string) => {
+    clearRetryTimeout(featureName);
+    const handler = retryHandlersRef.current.get(featureName);
+    if (!handler) return;
+
+    updateFeatureStates((previous) => {
+      const next = new Map(previous);
+      const existing = next.get(featureName);
+      next.set(featureName, {
+        status: "checking",
+        lastChecked: Date.now(),
+        retryCount: (existing?.retryCount ?? 0) + 1,
+      });
+      return next;
+    });
+
+    try {
+      await handler();
+      // A handler may have reported a failure itself. Only auto-resolve the
+      // status when it did not replace our "checking" state.
+      if (featureStatesRef.current.get(featureName)?.status === "checking") {
+        updateFeatureStates((previous) => {
+          const next = new Map(previous);
+          next.set(featureName, {
+            status: "available",
+            lastChecked: Date.now(),
+            retryCount: 0,
+          });
+          return next;
+        });
+      }
+    } catch (error) {
+      handleErrorRef.current(
+        featureName,
+        error instanceof Error ? error : String(error)
+      );
+    }
+  }, [clearRetryTimeout, updateFeatureStates]);
+  retryFeatureRef.current = retryFeature;
+
   const handleError = useCallback((
     featureName: string,
     error: Error | string
   ) => {
     const errorMessage = typeof error === "string" ? error : error.message;
-    // Read directly from the ref so we always see the latest retry count rather
-    // than the snapshot captured when this callback was last created.
     const currentState = featureStatesRef.current.get(featureName) ?? {
-      status: "checking" as FeatureStatus,
+      ...CHECKING_STATE,
       lastChecked: Date.now(),
-      retryCount: 0,
     };
+    const hasRetryHandler = retryHandlersRef.current.has(featureName);
 
-    // If we haven't exceeded max retries, mark as degraded and schedule retry
     if (currentState.retryCount < maxRetries) {
       setFeatureStatus(featureName, "degraded", errorMessage);
+      if (!hasRetryHandler) return;
 
-      // Clear any existing retry timeout
-      const existingTimeout = retryTimeoutsRef.current.get(featureName);
-      if (existingTimeout) {
-        clearTimeout(existingTimeout);
-      }
-
-      // Schedule retry with exponential backoff
+      clearRetryTimeout(featureName);
       const backoffDelay = retryDelay * Math.pow(2, currentState.retryCount);
       const timeoutId = setTimeout(() => {
-        retryFeature(featureName);
+        retryTimeoutsRef.current.delete(featureName);
+        void retryFeatureRef.current(featureName);
       }, backoffDelay);
-
       retryTimeoutsRef.current.set(featureName, timeoutId);
     } else {
-      // Max retries exceeded, mark as unavailable
       setFeatureStatus(featureName, "unavailable", errorMessage);
     }
-  }, [maxRetries, retryDelay, setFeatureStatus]);
+  }, [clearRetryTimeout, maxRetries, retryDelay, setFeatureStatus]);
+  handleErrorRef.current = handleError;
 
-  // Clear error and reset status
-  const clearError = useCallback((featureName: string) => {
-    const existingTimeout = retryTimeoutsRef.current.get(featureName);
-    if (existingTimeout) {
-      clearTimeout(existingTimeout);
-      retryTimeoutsRef.current.delete(featureName);
-    }
-
-    // A confirmed success replenishes the retry budget; preserving the old
-    // count meant a handful of lifetime errors would permanently latch a
-    // currently-working feature as unavailable.
-    setFeatureStates(prev => {
-      const newState = new Map(prev);
-      newState.set(featureName, {
-        status: "available",
-        lastChecked: Date.now(),
-        retryCount: 0,
-      });
-      return newState;
-    });
-  }, []);
-
-  // Retry a feature
-  const retryFeature = useCallback(async (featureName: string) => {
-    // Clear any existing retry timeout
-    const existingTimeout = retryTimeoutsRef.current.get(featureName);
-    if (existingTimeout) {
-      clearTimeout(existingTimeout);
-      retryTimeoutsRef.current.delete(featureName);
-    }
-    
-    // Update retry count
-    setFeatureStates(prev => {
-      const newState = new Map(prev);
-      const existing = newState.get(featureName);
-      
-      newState.set(featureName, {
-        status: "checking",
-        lastChecked: Date.now(),
-        retryCount: (existing?.retryCount || 0) + 1,
-      });
-      
-      return newState;
-    });
-    
-    // The actual retry logic should be implemented by the feature hook
-    // This just resets the state to "checking" so the feature can try again
-  }, []);
-
-  // Calculate derived states
-  const unavailableFeatures = Array.from(featureStates.entries())
-    .filter(([_, state]) => state.status === "unavailable")
-    .map(([name]) => name);
-
-  const isDegraded = Array.from(featureStates.values())
-    .some(state => state.status === "degraded");
-
-  // Cleanup retry timeouts on unmount
-  useEffect(() => {
+  const registerRetryHandler = useCallback((
+    featureName: string,
+    handler: RetryHandler
+  ) => {
+    retryHandlersRef.current.set(featureName, handler);
     return () => {
-      retryTimeoutsRef.current.forEach(timeout => clearTimeout(timeout));
-      retryTimeoutsRef.current.clear();
+      if (retryHandlersRef.current.get(featureName) === handler) {
+        retryHandlersRef.current.delete(featureName);
+      }
     };
   }, []);
+
+  const unavailableFeatures = Array.from(featureStates.entries())
+    .filter(([, state]) => state.status === "unavailable")
+    .map(([name]) => name);
+  const isDegraded = Array.from(featureStates.values())
+    .some((state) => state.status === "degraded");
 
   return {
     getFeatureStatus,
     setFeatureStatus,
+    registerRetryHandler,
     retryFeature,
     isOnline,
     isDegraded,
@@ -217,52 +215,43 @@ export function useGracefulDegradation(
   };
 }
 
-// =============================================================================
-// Utility Functions
-// =============================================================================
-
-/**
- * Wrap an async function with graceful degradation
- * Automatically handles errors and retries
- */
 export function withGracefulDegradation<T>(
   featureName: string,
   fn: () => Promise<T>,
   degradation: UseGracefulDegradationReturn,
   onSuccess?: (result: T) => void
 ): Promise<T | null> {
-  return fn()
-    .then(result => {
-      degradation.setFeatureStatus(featureName, "available");
-      onSuccess?.(result);
-      return result;
-    })
-    .catch(error => {
-      degradation.handleError(featureName, error as Error);
-      return null;
+  const execute = (): Promise<T | null> => {
+    degradation.registerRetryHandler(featureName, async () => {
+      await execute();
     });
+
+    return fn()
+      .then((result) => {
+        degradation.clearError(featureName);
+        onSuccess?.(result);
+        return result;
+      })
+      .catch((error) => {
+        degradation.handleError(featureName, error as Error);
+        return null;
+      });
+  };
+
+  return execute();
 }
 
-/**
- * Check if a feature should be shown based on its status
- */
 export function shouldShowFeature(status: FeatureState): boolean {
   return status.status === "available" || status.status === "degraded";
 }
 
-/**
- * Get a fallback value if feature is unavailable
- */
 export function getFallbackValue<T>(
   status: FeatureState,
   fallback: T,
   degradedFallback?: T
 ): T {
-  if (status.status === "available") {
-    return fallback; // Feature is working, use normal value
-  }
   if (status.status === "degraded" && degradedFallback !== undefined) {
-    return degradedFallback; // Feature is degraded, use degraded fallback
+    return degradedFallback;
   }
-  return fallback; // Feature is unavailable, use normal fallback
+  return fallback;
 }

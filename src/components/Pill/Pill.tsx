@@ -1,726 +1,738 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { usePillState } from "../../hooks/usePillState";
 import { useMediaSession } from "../../hooks/useMediaSession";
+import { usePauseOtherSessions } from "../../hooks/usePauseOtherSessions";
 import { useNotifications } from "../../hooks/useNotifications";
-import { useAppearance } from "../../hooks/useAppearance";
 import { useSettings } from "../../hooks/useSettings";
-import { useAdaptivePolling } from "../../hooks/useAdaptivePolling";
-import { useScreenReader, useAnnounceListChange, ScreenReaderLiveRegions } from "../../hooks/useScreenReader";
+import { useScreenReader, ScreenReaderLiveRegions } from "../../hooks/useScreenReader";
 import { useDesktopGestures } from "../../hooks/useDesktopGestures";
 import { useWorkflowEvents } from "../../hooks/useWorkflowEvents";
-import { NotificationToast, NotificationsList } from "./modules/NotificationModule";
-import {
-  springConfig,
-  pillDimensions,
-  bootAnimationDuration,
-  getPillTargetStyle,
-  type PillVisualState,
-  PILL_DURATION_FAST,
-  microInteractions,
-} from "./animations";
-import { MediaExpanded, MediaIndicator } from "./modules/MediaModule";
-import { StateIndicators } from "./indicators/StateIndicators";
-import { createFocusTrap } from "../../utils/focusTrap";
-import { tauriInvoke } from "../../lib/tauri";
+import { useFullscreenDetection } from "../../hooks/useFullscreenDetection";
+import { useLiveActivities } from "../../hooks/useLiveActivities";
+import { hexToRgba } from "../../lib/albumAmbilight";
 import { platformApi } from "../../lib/platform";
-import type { WorkflowActionEnvelope } from "../../types/workflows";
+import { playMorphSound } from "../../lib/sound";
+import { isTauriAvailable, tauriInvoke } from "../../lib/tauri";
 import { createPillThemeTokens, resolveReducedMotion } from "./themeTokens";
+import { springConfig } from "./animations";
+import { NotificationToast } from "./modules/NotificationModule";
+import { VolumeHudToast } from "./modules/VolumeHudToast";
+import { BluetoothToast } from "./modules/BluetoothToast";
+import { PillCollapsed } from "./PillCollapsed";
+import { PillExpanded, type ExpandedTab } from "./PillExpanded";
+import { useWindowSync, type HitTestShape } from "./hooks/useWindowSync";
+import { clampHorizontalOffset, computeMaxHorizontalOffset } from "../../utils/geometry";
+import { createSerialTaskQueue } from "../../utils/serialTaskQueue";
+import { formatClockDate, formatClockTime, formatShortClockDate } from "../../utils/clock";
 
-function MascotEyes({ isHovering }: { isHovering?: boolean }) {
-  const [blink, setBlink] = useState(false);
-  const [glance, setGlance] = useState({ x: 0, y: 0 });
-
-  useEffect(() => {
-    let blinkTimer: ReturnType<typeof setTimeout>;
-    let nextBlinkTimer: ReturnType<typeof setTimeout>;
-
-    const runBlink = () => {
-      setBlink(true);
-      blinkTimer = setTimeout(() => setBlink(false), 130);
-      const nextDelay = 3200 + Math.random() * 2800;
-      nextBlinkTimer = setTimeout(runBlink, nextDelay);
-    };
-    nextBlinkTimer = setTimeout(runBlink, 2200);
-
-    const glanceInterval = setInterval(() => {
-      const positions = [
-        { x: -1.5, y: 0 },
-        { x: 1.5, y: 0 },
-        { x: 0, y: -0.8 },
-        { x: 0, y: 0 },
-        { x: 0, y: 0 },
-      ];
-      setGlance(positions[Math.floor(Math.random() * positions.length)]);
-    }, 2600);
-
-    return () => {
-      clearTimeout(blinkTimer);
-      clearTimeout(nextBlinkTimer);
-      clearInterval(glanceInterval);
-    };
-  }, []);
-
-  return (
-    <div className="flex items-center gap-[5px] pl-0.5 select-none" title="Island Mascot">
-      {isHovering ? (
-        // Playful happy arch eyes on hover: ^ ^
-        <div className="flex items-center gap-[6px] py-1">
-          <div className="w-[8px] h-[5px] border-t-[2px] border-l-[1.5px] border-r-[1.5px] border-white rounded-t-full" />
-          <div className="w-[8px] h-[5px] border-t-[2px] border-l-[1.5px] border-r-[1.5px] border-white rounded-t-full" />
-        </div>
-      ) : (
-        // OLED Glass capsule eyes with shiny reflection
-        <>
-          <div
-            className="w-[7px] h-[12px] bg-white rounded-full relative flex items-center justify-center transition-all duration-150"
-            style={{
-              transform: blink ? "scaleY(0.1)" : "scaleY(1)",
-            }}
-          >
-            {!blink && (
-              <div
-                className="w-[3px] h-[3.5px] bg-[#0c0d12] rounded-full relative transition-transform duration-150"
-                style={{ transform: `translate(${glance.x}px, ${glance.y}px)` }}
-              >
-                <span className="absolute top-[0.5px] right-[0.5px] w-[1px] h-[1px] bg-white rounded-full" />
-              </div>
-            )}
-          </div>
-          <div
-            className="w-[7px] h-[12px] bg-white rounded-full relative flex items-center justify-center transition-all duration-150"
-            style={{
-              transform: blink ? "scaleY(0.1)" : "scaleY(1)",
-            }}
-          >
-            {!blink && (
-              <div
-                className="w-[3px] h-[3.5px] bg-[#0c0d12] rounded-full relative transition-transform duration-150"
-                style={{ transform: `translate(${glance.x}px, ${glance.y}px)` }}
-              >
-                <span className="absolute top-[0.5px] right-[0.5px] w-[1px] h-[1px] bg-white rounded-full" />
-              </div>
-            )}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-// Crisp Apple-style SVG icons for tabs
-const TabIconMedia = () => (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" />
-  </svg>
-);
-
-const TabIconNotifs = () => (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" />
-  </svg>
-);
-
-// Tab type for expanded view (Musique & Notifs only)
-type ExpandedTab = "media" | "notifications";
-const EXPANDED_TAB_CONFIG: Array<{
-  id: ExpandedTab;
-  label: string;
-  icon: React.ReactNode;
-  ariaLabel: string;
-  hasBadge?: boolean;
-}> = [
-  { id: "media", label: "Musique", icon: <TabIconMedia />, ariaLabel: "Contrôles média" },
-  { id: "notifications", label: "Notifs", icon: <TabIconNotifs />, ariaLabel: "Notifications", hasBadge: true },
-];
-
-// Helper to get current time string
-const getTimeString = () => {
-  const now = new Date();
-  return now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
-};
-
-const getDateString = () => {
-  return new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
-};
+export type { HitTestShape };
+const EXP_TABS: ExpandedTab[] = ["media", "notifications"];
+const AUTO_PEEK_DELAY_MS = 2500;
+const MASCOT_NAP_DELAY_MS = 180_000;
 
 export function Pill() {
-  const {
-    isBooting,
-    isIdle,
-    isHovering,
-    isExpanded,
-    handleMouseEnter,
-    handleMouseLeave,
-    handleClick,
-    handleClickOutside,
-    expand: expandPill,
-    collapse: collapsePill,
-    toggle: togglePill,
-    completeBootAnimation,
-    backgroundStates,
-  } = usePillState();
+  const { isBooting, isHovering, isExpanded, handleMouseEnter, handleMouseLeave, handleClickOutside, expand: expandPill, collapse: collapsePill, toggle: togglePill, completeBootAnimation } = usePillState();
+  const { announce, politeAnnouncement, assertiveAnnouncement } = useScreenReader({ defaultPriority: "polite", announcementDelay: 100, deduplicate: true, deduplicationWindow: 5000 });
+  const mediaSession = useMediaSession(5000);
+  const { notifications, hasAccess, latestNotification, notificationPhase, dismissNotification, clearLatest, clearHistory } = useNotifications();
+  const { settings: appSettings, isLoaded: isSettingsLoaded, updateSettings } = useSettings();
+  usePauseOtherSessions(
+    isSettingsLoaded && appSettings.behavior.pause_other_sessions,
+    mediaSession.media,
+    mediaSession.pauseOtherSessions
+  );
+  const isNotch = appSettings.appearance.mode === "notch", reducedMotion = resolveReducedMotion(appSettings.motion.reduced_motion_override);
+  const autoHide = appSettings.behavior.auto_hide_fullscreen !== false, { isForegroundFullscreen } = useFullscreenDetection({ enabled: autoHide });
+  const isFullscreenPeek = isForegroundFullscreen && autoHide;
+  const useAlbumAccent = appSettings.appearance.use_album_accent !== false;
+  const thumbnail = mediaSession.thumbnail;
+  const albumAccent = mediaSession.accentColor;
+  const effectiveAccent =
+    useAlbumAccent && albumAccent
+      ? albumAccent
+      : appSettings.appearance.accent_color || "#5839F2";
+  const themeTokens = useMemo(() => createPillThemeTokens({ opacity: appSettings.appearance.opacity ?? 94, accentColor: effectiveAccent }), [appSettings.appearance.opacity, effectiveAccent]);
+  const [bootPhase, setBootPhase] = useState<"dot" | "morph" | "complete">("dot"), [activeTab, setActiveTab] = useState<ExpandedTab>("media");
+  const clockFormat = appSettings.layout.idle_indicators.clock_format === "12h" ? "12h" : "24h";
+  const showIdleClock = appSettings.layout.idle_indicators.clock !== false;
+  const showIdleClockDate = appSettings.layout.idle_indicators.clock_date === true;
+  const [clockNow, setClockNow] = useState(() => new Date());
+  const time = useMemo(() => formatClockTime(clockNow, clockFormat), [clockNow, clockFormat]);
+  const dateStr = useMemo(() => formatClockDate(clockNow), [clockNow]);
+  const shortDateStr = useMemo(() => formatShortClockDate(clockNow), [clockNow]);
+  const containerRef = useRef<HTMLDivElement>(null), pillToggleRef = useRef<HTMLDivElement>(null);
+  const [isPeekRetracted, setIsPeekRetracted] = useState(false);
+  const [isMascotSleeping, setIsMascotSleeping] = useState(false);
 
-  // Adaptive polling for reduced CPU usage
-  const { triggerActivity } = useAdaptivePolling({
-    baseInterval: 5000,
-    activeInterval: 1000,
-    idleThreshold: 30000,
-    deepSleepInterval: 15000,
-    deepSleepThreshold: 300000,
-  });
-
-  // Screen reader support
-  const { announce, politeAnnouncement, assertiveAnnouncement } = useScreenReader({
-    defaultPriority: "polite",
-    announcementDelay: 100,
-    deduplicate: true,
-    deduplicationWindow: 5000,
-  });
-  const announceListChange = useAnnounceListChange(announce);
-
-  // Media session hook
-  const {
-    media,
-    recentSources,
-    timeline,
-    playbackInfo,
-    nextTrack,
-    playPause,
-    next: mediaNext,
-    previous: mediaPrevious,
-    toggleRepeat,
-    toggleShuffle,
-    seekTo,
-    pauseOtherSessions,
-    setTrackThumbnail,
-  } = useMediaSession(1500);
-
-  // Notifications hook
-  const {
-    notifications,
-    hasAccess: hasNotificationAccess,
-    latestNotification,
-    notificationPhase,
-    dismissNotification,
-    clearLatest: clearLatestNotification,
-    clearHistory: clearNotificationHistory,
-  } = useNotifications();
-
-  // Appearance settings (mode, opacity, accent color)
-  const appearance = useAppearance();
-  const isNotch = appearance.active.mode === "notch";
-
-  // Centralized settings
-  const { settings: appSettings } = useSettings();
-
-  // Album art thumbnail polling
-  const [albumThumbnail, setAlbumThumbnail] = useState<string | null>(null);
-  useEffect(() => {
-    if (!media) {
-      setAlbumThumbnail(null);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      try {
-        const result = await tauriInvoke<{ r: number; g: number; b: number; thumbnail?: string }>("extract_accent_color");
-        if (!cancelled && result) {
-          const thumb = result.thumbnail ?? null;
-          setAlbumThumbnail(thumb);
-          if (thumb && media?.title && media?.artist) {
-            setTrackThumbnail(media.title, media.artist, thumb);
-          }
-        }
-      } catch {
-        // extract_accent_color not available or failed — ignore
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [media?.title, media?.artist]);
-
-  // Wallpaper Engine electric indigo-violet (#452AD4 / #5839F2)
-  const effectiveAccentColor = "#5839F2";
-
-  // Auto-pause other sessions when a new session starts playing
-  const prevMediaTitleRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!appSettings.behavior.pause_other_sessions || !media?.isPlaying) return;
-    const currentTitle = media.title;
-    if (prevMediaTitleRef.current !== null && prevMediaTitleRef.current !== currentTitle) {
-      platformApi.pauseOtherSessions().catch(() => {});
-    }
-    prevMediaTitleRef.current = currentTitle;
-  }, [media?.title, media?.isPlaying, appSettings.behavior.pause_other_sessions]);
-
-  const themeTokens = createPillThemeTokens({ ...appearance.active, accentColor: effectiveAccentColor });
-  const reducedMotion = resolveReducedMotion(appSettings.motion.reduced_motion_override);
-  const safeTabs = EXPANDED_TAB_CONFIG;
-
-  const containerRef = useRef<HTMLDivElement>(null);
-  const expandedContentRef = useRef<HTMLDivElement>(null);
-  const pillToggleRef = useRef<HTMLDivElement>(null);
-  const [bootPhase, setBootPhase] = useState<"dot" | "morph" | "complete">("dot");
-  const [activeTab, setActiveTab] = useState<ExpandedTab>("media");
-  const [time, setTime] = useState(getTimeString);
-  const [dateStr, setDateStr] = useState(getDateString);
-  const panelTransitionDuration = reducedMotion ? 0.08 : PILL_DURATION_FAST;
+  const [horizontalOffset, setHorizontalOffset] = useState<number>(() => appSettings.window?.x_offset ?? 0);
+  const dragStateRef = useRef<{
+    startClientX: number;
+    startClientY: number;
+    startScreenX: number;
+    startOffset: number;
+    generation: number;
+    isDragging: boolean;
+    pointerId: number;
+    captureTarget: HTMLElement | null;
+    beginPromise: Promise<number | null> | null;
+    stepInFlight: boolean;
+    queuedStep: boolean;
+    cleanupListeners?: () => void;
+  } | null>(null);
+  const dragJustEndedRef = useRef(false);
+  const dragResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dragGenerationRef = useRef(0);
+  const nativeDragQueueRef = useRef<ReturnType<typeof createSerialTaskQueue> | null>(null);
+  if (nativeDragQueueRef.current === null) {
+    nativeDragQueueRef.current = createSerialTaskQueue();
+  }
+  const enqueueNativeDrag = useCallback(<T,>(command: string, args?: Record<string, unknown>) => {
+    const queue = nativeDragQueueRef.current;
+    return queue
+      ? queue(() => tauriInvoke<T>(command, args, { timeoutMs: 0 }))
+      : Promise.resolve(null);
+  }, []);
 
   useEffect(() => {
-    const root = document.documentElement;
-    root.style.setProperty("--pillar-surface-primary", themeTokens.surfacePrimary);
-    root.style.setProperty("--pillar-surface-secondary", themeTokens.surfaceSecondary);
-    root.style.setProperty("--pillar-border", themeTokens.borderColor);
-    root.style.setProperty("--pillar-text", themeTokens.textPrimary);
-    root.style.setProperty("--pillar-text-muted", themeTokens.textMuted);
-    root.style.setProperty("--pillar-accent", themeTokens.accent);
-    root.style.setProperty("--pillar-shadow", themeTokens.shadow);
+    const s = document.documentElement.style, t = themeTokens;
+    s.setProperty("--obsidian-surface-primary", t.surfacePrimary); s.setProperty("--obsidian-surface-secondary", t.surfaceSecondary);
+    s.setProperty("--obsidian-border", t.borderColor); s.setProperty("--obsidian-text", t.textPrimary);
+    s.setProperty("--obsidian-text-muted", t.textMuted); s.setProperty("--obsidian-accent", t.accent); s.setProperty("--obsidian-shadow", t.shadow);
   }, [themeTokens]);
 
-  const shouldTickClock = !isBooting;
-
   useEffect(() => {
-    if (!shouldTickClock) return;
-
+    if (isBooting) return;
     const tick = () => {
-      setTime(getTimeString());
-      setDateStr(getDateString());
+      setClockNow(new Date());
     };
-
     tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [shouldTickClock]);
-
-  useEffect(() => {
-    if (!shouldTickClock) return;
-    const onVisibilityChange = () => {
-      if (!document.hidden) {
-        setTime(getTimeString());
-        setDateStr(getDateString());
-      }
+    // L'horloge n'affiche que hh:mm : on se recalage sur la minute suivante
+    // puis on ne met à jour qu'une fois par minute (au lieu de chaque seconde).
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+    const timeoutId = setTimeout(() => {
+      tick();
+      intervalId = setInterval(tick, 60_000);
+    }, 60_000 - (Date.now() % 60_000));
+    return () => {
+      clearTimeout(timeoutId);
+      if (intervalId !== null) clearInterval(intervalId);
     };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, [shouldTickClock]);
+  }, [isBooting]);
 
-  const hasMediaPlaying = media?.isPlaying ?? false;
-  const showMediaInIdle = hasMediaPlaying && !isExpanded && appSettings.layout.idle_indicators.media;
-
-  const collapsedAriaLabel = useMemo(() => {
-    const parts = [`PILLAR. ${time}.`];
-    if (notifications.length > 0) {
-      parts.push(`${notifications.length} notification${notifications.length === 1 ? "" : "s"}.`);
-    }
-    return parts.join(" ");
-  }, [time, notifications.length]);
-
-  const goToTab = useCallback(
-    (direction: -1 | 1) => {
-      const ids = safeTabs.map((tab) => tab.id);
-      const currentIndex = ids.indexOf(activeTab);
-      const startIndex = currentIndex >= 0 ? currentIndex : 0;
-      const nextIndex =
-        direction === 1
-          ? (startIndex + 1) % ids.length
-          : (startIndex - 1 + ids.length) % ids.length;
-      setActiveTab(ids[nextIndex]);
-    },
-    [activeTab, safeTabs]
-  );
-
-  const { handlers: gestureHandlers, contextMenu, closeContextMenu } = useDesktopGestures({
-    enabled: true,
-    reducedMotion,
-    onSwipeLeft: () => {
-      if (isExpanded) goToTab(1);
-    },
-    onSwipeRight: () => {
-      if (isExpanded) goToTab(-1);
-    },
-    onLongPress: () => {
-      if (!isExpanded && (isHovering || isIdle)) {
-        handleClick();
-      }
-    },
-  });
-
-  const backdropFilter = "blur(28px) saturate(190%)";
-  const boxShadow = "none";
-
-  // Boot animation sequence
   useEffect(() => {
     if (!isBooting) return;
-
-    if (reducedMotion) {
-      setBootPhase("complete");
-      completeBootAnimation();
-      return;
-    }
-
-    const sequence = async () => {
-      await new Promise((r) => setTimeout(r, bootAnimationDuration.dotAppear));
-      setBootPhase("morph");
-      await new Promise((r) => setTimeout(r, bootAnimationDuration.morphToPill));
-      await new Promise((r) => setTimeout(r, 150));
-      setBootPhase("complete");
-      completeBootAnimation();
-    };
-
-    sequence();
+    if (reducedMotion) { setBootPhase("complete"); completeBootAnimation(); return; }
+    const t1 = setTimeout(() => setBootPhase("morph"), 200), t2 = setTimeout(() => { setBootPhase("complete"); completeBootAnimation(); }, 950);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
   }, [isBooting, completeBootAnimation, reducedMotion]);
 
-  // Direct Island morphing when a live notification arrives while collapsed
-  const isShowingIncomingNotification =
-    !isExpanded && !isBooting && notificationPhase === "incoming" && !!latestNotification;
-  const isNotificationTransitioning =
-    !isExpanded && !isBooting && (notificationPhase === "incoming" || notificationPhase === "absorbing") && !!latestNotification;
+  const shouldShowFullscreenPeek = isFullscreenPeek && !isExpanded && !isHovering && !isBooting;
+  const hasMediaPlaying = mediaSession.media?.isPlaying ?? false, showMediaInIdle = hasMediaPlaying && !isExpanded && appSettings.layout.idle_indicators.media;
+  // L'abonnement aux events audio est porté par PillCollapsed (audioLevelEnabled)
+  // pour que les events « audio-level » ne re-rendent plus tout Pill.
+  const audioLevelEnabled = Boolean(!shouldShowFullscreenPeek && !isExpanded && !isBooting && hasMediaPlaying);
+  const {
+    volumeHud,
+    bluetoothToast,
+    privacy: livePrivacy,
+    downloads: liveDownloads,
+    adjustVolumeByDelta,
+    toggleMicMute,
+    openDownloadTarget,
+    dismissBluetoothToast,
+  } = useLiveActivities(appSettings.live_activities, { isBooting, isExpanded });
 
-  const visualState: PillVisualState = isExpanded
+  const isIncoming = !isExpanded && !isBooting && notificationPhase === "incoming" && !!latestNotification;
+  const isBluetoothActive = !isExpanded && !isBooting && !isIncoming && !!bluetoothToast;
+  const isVolumeActive = !isExpanded && !isBooting && !isIncoming && !isBluetoothActive && !!volumeHud;
+  const isTransitioning = !isExpanded && !isBooting && (notificationPhase === "incoming" || notificationPhase === "absorbing") && !!latestNotification;
+  const hasPrivacy = !isExpanded && (livePrivacy.mic_active || livePrivacy.cam_active);
+  const hasBothPrivacy = livePrivacy.mic_active && livePrivacy.cam_active;
+  const hasDownload = !isExpanded && liveDownloads.length > 0;
+  const autoPeekEnabled = Boolean(appSettings.behavior?.auto_peek);
+
+  useEffect(() => {
+    const canRetract =
+      autoPeekEnabled &&
+      !isExpanded &&
+      !isHovering &&
+      !isIncoming &&
+      !isBluetoothActive &&
+      !isVolumeActive &&
+      !hasPrivacy &&
+      !hasDownload &&
+      !isBooting &&
+      !isFullscreenPeek;
+    if (!canRetract) {
+      setIsPeekRetracted(false);
+      return;
+    }
+    const timer = setTimeout(() => setIsPeekRetracted(true), AUTO_PEEK_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [
+    autoPeekEnabled,
+    isExpanded,
+    isHovering,
+    isIncoming,
+    isBluetoothActive,
+    isVolumeActive,
+    hasPrivacy,
+    hasDownload,
+    isBooting,
+    isFullscreenPeek,
+  ]);
+
+  useEffect(() => {
+    const isActiveInteraction =
+      isExpanded ||
+      isHovering ||
+      isIncoming ||
+      isBluetoothActive ||
+      isVolumeActive ||
+      hasMediaPlaying ||
+      isBooting;
+    if (isActiveInteraction) {
+      setIsMascotSleeping(false);
+      return;
+    }
+    const timer = setTimeout(() => setIsMascotSleeping(true), MASCOT_NAP_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [
+    isExpanded,
+    isHovering,
+    isIncoming,
+    isBluetoothActive,
+    isVolumeActive,
+    hasMediaPlaying,
+    isBooting,
+  ]);
+
+  const showIncomingToast = isIncoming && !shouldShowFullscreenPeek;
+  const showBluetoothToast = isBluetoothActive && !shouldShowFullscreenPeek;
+  const showVolumeToast = isVolumeActive && !shouldShowFullscreenPeek;
+
+  const visualState = isExpanded
     ? "expanded"
-    : isShowingIncomingNotification
+    : shouldShowFullscreenPeek
+    ? "peek"
+    : showIncomingToast
     ? "notification"
+    : showBluetoothToast
+    ? "bluetooth"
+    : showVolumeToast
+    ? "volume_hud"
+    : isPeekRetracted
+    ? "peek"
     : isHovering
     ? "hover"
     : "idle";
+  const rawYOffset = Number.isFinite(appSettings.window?.y_offset) ? appSettings.window.y_offset : 0;
+  const clampedYOffset = Math.max(0, Math.min(40, Math.round(rawYOffset)));
+  const pillTopOffset = (isNotch ? 0 : 8) + clampedYOffset;
 
-  // Compute smooth target style for Apple Dynamic Island animation
-  const targetStyle = useMemo(() => {
-    if (isBooting) {
-      if (bootPhase === "dot") {
-        return {
-          width: pillDimensions.boot.width,
-          height: pillDimensions.boot.height,
-          borderRadius: pillDimensions.boot.borderRadius,
-        };
-      }
-      return {
-        width: pillDimensions.idle.width,
-        height: pillDimensions.idle.height,
-        borderRadius: pillDimensions.idle.borderRadius,
-      };
-    }
+  const { targetStyle } = useWindowSync({
+    isBooting, bootPhase, visualState, showMediaInIdle, isExpanded,
+    isNotificationTransitioning: (isTransitioning || isBluetoothActive || isVolumeActive) && !shouldShowFullscreenPeek,
+    hasPrivacy,
+    hasBothPrivacy,
+    hasDownload,
+    has12HourClock: showIdleClock && clockFormat === "12h",
+    topOffset: pillTopOffset, reducedMotion,
+    horizontalOffset,
+  });
 
-    return getPillTargetStyle(visualState, {
-      hasMedia: showMediaInIdle,
-      hasBattery: false,
-      hasNotifications: false,
-    });
-  }, [isBooting, bootPhase, visualState, showMediaInIdle]);
-
-  // Keep window always receiving clicks so the pill is clickable
   useEffect(() => {
-    const setClickThrough = async (ignore: boolean) => {
-      const ok = await tauriInvoke("set_click_through", { ignore });
-      if (ok === null) {
-        console.error("Failed to set click through");
+    if (!isTauriAvailable()) return;
+    void emit("obsidian://window_width_updated", targetStyle.width).catch(() => {});
+  }, [targetStyle.width]);
+
+  const lastWheelTsRef = useRef<number>(0);
+  const handleCollapsedWheel = useCallback(
+    (e: React.WheelEvent) => {
+      if (isExpanded || isBooting) return;
+      if (Math.abs(e.deltaY) < 1) return;
+      const now = performance.now();
+      if (now - lastWheelTsRef.current < 45) return;
+      lastWheelTsRef.current = now;
+      const delta = e.deltaY < 0 ? 4 : -4;
+      void adjustVolumeByDelta(delta);
+    },
+    [adjustVolumeByDelta, isBooting, isExpanded]
+  );
+
+  const rafIdRef = useRef<number | null>(null);
+  const latestOffsetRef = useRef<number>(horizontalOffset);
+  const prevExpandedRef = useRef<boolean>(isExpanded);
+  const prevIncomingRef = useRef<boolean>(isIncoming);
+
+  useEffect(() => {
+    if (!isSettingsLoaded || dragStateRef.current?.isDragging) return;
+    const savedOffset = Number.isFinite(appSettings.window?.x_offset) ? appSettings.window.x_offset : 0;
+    latestOffsetRef.current = savedOffset;
+    setHorizontalOffset(savedOffset);
+  }, [isSettingsLoaded, appSettings.window?.x_offset]);
+
+  useEffect(() => {
+    if (!isTauriAvailable()) return;
+    let cancelled = false;
+    let unlistenFn: (() => void) | null = null;
+    listen<{ profileKey: string; xOffset: number; monitorName: string | null }>(
+      "monitor-profile-changed",
+      (event) => {
+        if (cancelled || dragStateRef.current?.isDragging) return;
+        const nextOffset = Number.isFinite(event.payload?.xOffset) ? event.payload.xOffset : 0;
+        latestOffsetRef.current = nextOffset;
+        setHorizontalOffset(nextOffset);
       }
+    )
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlistenFn = fn;
+      })
+      .catch(() => {});
+    let unlistenOffsetFn: (() => void) | null = null;
+    listen<number>("obsidian://x_offset_updated", (event) => {
+      if (cancelled || dragStateRef.current?.isDragging) return;
+      if (typeof event.payload === "number" && Number.isFinite(event.payload)) {
+        latestOffsetRef.current = event.payload;
+        setHorizontalOffset(event.payload);
+      }
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlistenOffsetFn = fn;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      if (unlistenFn) unlistenFn();
+      if (unlistenOffsetFn) unlistenOffsetFn();
     };
-    setClickThrough(false);
   }, []);
 
-  // Compute window size for current state (expanded, morphing notification, or compact idle)
-  const idlePillWidth = getPillTargetStyle("idle", {
-    hasMedia: showMediaInIdle,
-    hasBattery: false,
-    hasNotifications: false,
-  }).width;
+  useEffect(() => {
+    if (isBooting) {
+      prevExpandedRef.current = isExpanded;
+      prevIncomingRef.current = showIncomingToast;
+      return;
+    }
+    const isSoundEnabled = appSettings.behavior?.sound_on_morph !== false;
+    if (prevExpandedRef.current !== isExpanded) {
+      playMorphSound(isExpanded ? "expand" : "collapse", isSoundEnabled);
+      prevExpandedRef.current = isExpanded;
+    }
+    if (!prevIncomingRef.current && showIncomingToast) {
+      playMorphSound("notification", isSoundEnabled);
+    }
+    prevIncomingRef.current = showIncomingToast;
+  }, [appSettings.behavior?.sound_on_morph, isBooting, isExpanded, showIncomingToast]);
 
-  const resizeSeqRef = useRef<number>(0);
-  const resizeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Annonces lecteur d'écran : changements d'état utiles, sans spam au montage
+  // (les refs sont initialisées au premier passage / pendant le boot).
+  const prevAnnounceUiRef = useRef<{ expanded: boolean; tab: ExpandedTab } | null>(null);
+  useEffect(() => {
+    if (isBooting) {
+      prevAnnounceUiRef.current = { expanded: isExpanded, tab: activeTab };
+      return;
+    }
+    const prev = prevAnnounceUiRef.current;
+    if (prev) {
+      if (prev.expanded !== isExpanded) {
+        announce(isExpanded ? "Obsidian Island dépliée" : "Obsidian Island repliée");
+      } else if (isExpanded && prev.tab !== activeTab) {
+        announce(activeTab === "media" ? "Onglet Musique" : "Onglet Notifications");
+      }
+    }
+    prevAnnounceUiRef.current = { expanded: isExpanded, tab: activeTab };
+  }, [isBooting, isExpanded, activeTab, announce]);
+
+  const prevLatestNotificationIdRef = useRef<number | null | undefined>(undefined);
+  useEffect(() => {
+    const id = latestNotification?.id ?? null;
+    if (prevLatestNotificationIdRef.current === undefined || isBooting) {
+      prevLatestNotificationIdRef.current = id;
+      return;
+    }
+    if (id !== null && id !== prevLatestNotificationIdRef.current && latestNotification) {
+      announce(
+        `Notification de ${latestNotification.appName || "Application"} : ${latestNotification.title || "nouvelle notification"}`
+      );
+    }
+    prevLatestNotificationIdRef.current = id;
+  }, [isBooting, latestNotification, announce]);
+
+  const applyOffset = useCallback((offset: number, persist: boolean = false) => {
+    const screenW = typeof window !== "undefined" ? (window.screen?.availWidth || 1920) : 1920;
+    const maxOffset = computeMaxHorizontalOffset(screenW, targetStyle.width);
+    const clamped = clampHorizontalOffset(offset, maxOffset);
+    latestOffsetRef.current = clamped;
+    setHorizontalOffset(clamped);
+
+    if (persist && !isTauriAvailable()) {
+      // Native set_x_offset persists and broadcasts the authoritative settings.
+      // Only the plain-browser fallback needs a separate frontend save.
+      void updateSettings({ window: { x_offset: clamped } }).catch(() => {});
+    }
+
+    void tauriInvoke("set_x_offset", {
+      x_offset: clamped,
+      persist,
+      width: targetStyle.width,
+    }).catch(() => {});
+  }, [targetStyle.width, updateSettings]);
+
+  const updateHorizontalOffset = useCallback((offset: number, persist: boolean = false) => {
+    if (persist) {
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+      applyOffset(offset, true);
+      return;
+    }
+
+    latestOffsetRef.current = offset;
+    if (rafIdRef.current === null) {
+      rafIdRef.current = requestAnimationFrame(() => {
+        rafIdRef.current = null;
+        applyOffset(latestOffsetRef.current, false);
+      });
+    }
+  }, [applyOffset]);
 
   useEffect(() => {
-    const seq = ++resizeSeqRef.current;
-
-    if (resizeTimeoutRef.current) {
-      clearTimeout(resizeTimeoutRef.current);
-      resizeTimeoutRef.current = null;
-    }
-
-    const doResize = async () => {
-      if (seq !== resizeSeqRef.current) return;
-
-      const w = isExpanded
-        ? pillDimensions.expanded.width + 60
-        : isNotificationTransitioning
-        ? pillDimensions.notification.width + 60
-        : idlePillWidth + 60;
-      const h = isExpanded
-        ? pillDimensions.expanded.height + 100
-        : isNotificationTransitioning
-        ? pillDimensions.notification.height + 24
-        : pillDimensions.hover.height + 20;
-
-      const ok = await tauriInvoke("resize_and_center", { width: w, height: h });
-      if (seq !== resizeSeqRef.current) return;
-      if (ok === null) {
-        console.error("Failed to resize/position window");
-      }
-    };
-
-    if (isExpanded) {
-      void doResize();
-    } else {
-      // Delay shrinking on collapse so the Apple spring animation finishes retracting cleanly
-      resizeTimeoutRef.current = setTimeout(() => {
-        void doResize();
-      }, 420);
-    }
-
     return () => {
-      if (resizeTimeoutRef.current) {
-        clearTimeout(resizeTimeoutRef.current);
-        resizeTimeoutRef.current = null;
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
       }
+      if (dragResetTimerRef.current !== null) {
+        clearTimeout(dragResetTimerRef.current);
+      }
+      dragStateRef.current?.cleanupListeners?.();
     };
-  }, [isExpanded, isNotificationTransitioning, idlePillWidth]);
+  }, []);
 
-  // Focus trap for expanded state
-  useEffect(() => {
-    if (!isExpanded || !expandedContentRef.current) return;
+  const { handlers: gestureHandlers, contextMenu, closeContextMenu, clearLongPress, cancelGesture } = useDesktopGestures({
+    enabled: true, reducedMotion,
+    // Un swipe ne change d'onglet que si aucun drag de fenêtre volontaire
+    // n'est en cours ou ne vient de se terminer.
+    onSwipeLeft: () => {
+      if (!isExpanded || dragStateRef.current?.isDragging || dragJustEndedRef.current) return;
+      setActiveTab((t) => EXP_TABS[(EXP_TABS.indexOf(t) + 1) % EXP_TABS.length]);
+    },
+    onSwipeRight: () => {
+      if (!isExpanded || dragStateRef.current?.isDragging || dragJustEndedRef.current) return;
+      setActiveTab((t) => EXP_TABS[(EXP_TABS.indexOf(t) + EXP_TABS.length - 1) % EXP_TABS.length]);
+    },
+  });
 
-    const cleanup = createFocusTrap({
-      container: expandedContentRef.current,
-      restoreFocus: pillToggleRef.current,
-      initialFocus: true,
-    });
+  const finishDrag = useCallback((cancelled = false) => {
+    const state = dragStateRef.current;
+    if (!state) return;
+    const generation = state.generation;
+    state.cleanupListeners?.();
+    dragStateRef.current = null;
 
-    return cleanup;
-  }, [isExpanded]);
-
-  // Keyboard shortcuts
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isExpanded) {
-        handleClickOutside();
-        return;
-      }
-
-      if (e.key === " " && e.ctrlKey && e.shiftKey) {
-        e.preventDefault();
-        if (isExpanded) {
-          handleClickOutside();
-        } else {
-          expandPill();
-        }
-        triggerActivity();
-        return;
-      }
-
-      const target = e.target as HTMLElement | null;
-      const isEditingText = !!target?.closest("input, textarea, [contenteditable]");
-
-      if (isExpanded && !isEditingText && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-        e.preventDefault();
-        const tabs = safeTabs.map((tab) => tab.id);
-        const currentIndex = tabs.indexOf(activeTab);
-        const nextIndex =
-          e.key === "ArrowLeft"
-            ? currentIndex > 0
-              ? currentIndex - 1
-              : tabs.length - 1
-            : currentIndex < tabs.length - 1
-            ? currentIndex + 1
-            : 0;
-        setActiveTab(tabs[nextIndex]);
-        triggerActivity();
-        return;
-      }
-
-      if (isExpanded && !isEditingText && (e.key === "Home" || e.key === "End")) {
-        e.preventDefault();
-        const tabs = safeTabs.map((tab) => tab.id);
-        setActiveTab(e.key === "Home" ? tabs[0] : tabs[tabs.length - 1]);
-        triggerActivity();
-        return;
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isExpanded, activeTab, handleClickOutside, expandPill, safeTabs, triggerActivity]);
-
-  // Screen reader announcements for key state changes
-  const prevMediaStateRef = useRef(media);
-  const prevNotificationsRef = useRef(notifications);
-  const prevActiveTabRef = useRef(activeTab);
-
-  useEffect(() => {
-    const prev = prevMediaStateRef.current;
-    if (prev?.title !== media?.title && media?.title) {
-      announce(`Now playing: ${media.title} by ${media.artist || "Unknown Artist"}`);
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
     }
-    if (prev?.isPlaying !== media?.isPlaying) {
-      if (media?.isPlaying) {
-        announce("Media playing");
-      } else {
-        announce("Media paused");
-      }
-    }
-    prevMediaStateRef.current = media;
-  }, [media, announce]);
 
-  useEffect(() => {
-    const prev = prevNotificationsRef.current;
-    announceListChange(notifications, prev, "notification", "notifications", "notifications");
-    prevNotificationsRef.current = notifications;
-  }, [notifications, announceListChange]);
-
-  useEffect(() => {
-    const prev = prevActiveTabRef.current;
-    if (prev !== activeTab) {
-      const tabNames: Record<ExpandedTab, string> = {
-        media: "Musique",
-        notifications: "Notifications",
-      };
-      announce(`Onglet ${tabNames[activeTab]}`);
-    }
-    prevActiveTabRef.current = activeTab;
-  }, [activeTab, announce]);
-
-  // Activate Windows app for a notification and dismiss it
-  const handleActivateNotification = useCallback(
-    async (id: number) => {
+    if (state.captureTarget) {
       try {
-        const caps = await platformApi.getCapabilities();
-        if (caps.notifications) {
-          const notif =
-            notifications.find((n) => n.id === id) ??
-            (latestNotification?.id === id ? latestNotification : undefined);
-          if (notif?.aumid) {
-            await platformApi.activateAppByAumid(notif.aumid);
-          } else {
-            await platformApi.activateNotification(id);
+        if (state.captureTarget.hasPointerCapture(state.pointerId)) {
+          state.captureTarget.releasePointerCapture(state.pointerId);
+        }
+      } catch {}
+    }
+
+    if (state.isDragging) {
+      if (!cancelled) {
+        dragJustEndedRef.current = true;
+        if (dragResetTimerRef.current !== null) {
+          clearTimeout(dragResetTimerRef.current);
+        }
+        dragResetTimerRef.current = setTimeout(() => {
+          dragResetTimerRef.current = null;
+          dragJustEndedRef.current = false;
+        }, 120);
+      }
+      clearLongPress();
+
+      if (cancelled) {
+        // pointercancel : on annule le drag SANS le persister — restauration de
+        // la position de départ locale et fin de session backend (cancel: true),
+        // sans updateSettings ni persistance de l'offset.
+        latestOffsetRef.current = state.startOffset;
+        setHorizontalOffset(state.startOffset);
+        if (isTauriAvailable()) {
+          void (async () => {
+            try {
+              const restoredOffset = await enqueueNativeDrag<number>("end_x_drag", { cancel: true });
+              if (generation !== dragGenerationRef.current) return;
+              if (typeof restoredOffset === "number" && Number.isFinite(restoredOffset)) {
+                latestOffsetRef.current = restoredOffset;
+                setHorizontalOffset(restoredOffset);
+              }
+            } catch {}
+          })();
+        }
+        return;
+      }
+
+      if (isTauriAvailable()) {
+        void (async () => {
+          try {
+            const finalOffset = await enqueueNativeDrag<number>("end_x_drag", { cancel: false });
+            if (generation !== dragGenerationRef.current) return;
+            if (typeof finalOffset === "number" && Number.isFinite(finalOffset)) {
+              latestOffsetRef.current = finalOffset;
+              setHorizontalOffset(finalOffset);
+            }
+          } catch {}
+        })();
+      } else {
+        updateHorizontalOffset(latestOffsetRef.current, true);
+      }
+    }
+  }, [clearLongPress, updateHorizontalOffset, enqueueNativeDrag]);
+
+  const handlePointerDown = useCallback((e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    dragStateRef.current?.cleanupListeners?.();
+    dragJustEndedRef.current = false;
+    if (dragResetTimerRef.current !== null) {
+      clearTimeout(dragResetTimerRef.current);
+      dragResetTimerRef.current = null;
+    }
+
+    const captureTarget = e.currentTarget as HTMLElement | null;
+
+    const scheduleDragStep = () => {
+      const state = dragStateRef.current;
+      if (!state || !state.isDragging) return;
+
+      if (isTauriAvailable()) {
+        if (state.stepInFlight) {
+          state.queuedStep = true;
+          return;
+        }
+        if (rafIdRef.current === null) {
+          rafIdRef.current = requestAnimationFrame(() => {
+            rafIdRef.current = null;
+            const active = dragStateRef.current;
+            if (!active || !active.isDragging || active.stepInFlight) return;
+            active.stepInFlight = true;
+            active.queuedStep = false;
+            void (async () => {
+              try {
+                await active.beginPromise;
+                if (dragStateRef.current !== active || !active.isDragging) return;
+                const next = await enqueueNativeDrag<number | null>("step_x_drag", { persist: false });
+                if (dragStateRef.current !== active || !active.isDragging) return;
+                if (typeof next === "number" && Number.isFinite(next)) {
+                  latestOffsetRef.current = next;
+                  setHorizontalOffset(next);
+                }
+              } catch {
+              } finally {
+                active.stepInFlight = false;
+                if (active.queuedStep && dragStateRef.current === active && active.isDragging) {
+                  active.queuedStep = false;
+                  scheduleDragStep();
+                }
+              }
+            })();
+          });
+        }
+      }
+    };
+
+    const onWindowPointerMove = (ev: PointerEvent) => {
+      const state = dragStateRef.current;
+      if (!state || ev.pointerId !== state.pointerId) return;
+      if (!state.isDragging) {
+        const deltaClientX = ev.clientX - state.startClientX;
+        const deltaClientY = ev.clientY - state.startClientY;
+        if (Math.abs(deltaClientX) >= 6 && Math.abs(deltaClientX) >= Math.abs(deltaClientY)) {
+          state.isDragging = true;
+          state.generation = ++dragGenerationRef.current;
+          clearLongPress();
+          try {
+            state.captureTarget?.setPointerCapture(state.pointerId);
+          } catch {}
+          if (isTauriAvailable()) {
+            state.beginPromise = enqueueNativeDrag<number>("begin_x_drag", {
+              width: targetStyle.width,
+            }).catch(() => null);
           }
         }
-      } catch {
-        // Best-effort activation
-      } finally {
-        void dismissNotification(id);
-        if (isExpanded) {
-          handleClickOutside();
-        }
       }
-    },
-    [notifications, latestNotification, dismissNotification, isExpanded, handleClickOutside]
-  );
-
-  const executeWorkflowAction = useCallback(
-    (action: WorkflowActionEnvelope) => {
-      const tabActionMap: Record<string, ExpandedTab> = {
-        open_media_tab: "media",
-        open_notifications_tab: "notifications",
-      };
-
-      if (action.id === "toggle_expand") {
-        if (isExpanded) {
-          handleClickOutside();
+      if (state.isDragging) {
+        clearLongPress();
+        if (isTauriAvailable()) {
+          scheduleDragStep();
         } else {
-          expandPill();
+          updateHorizontalOffset(state.startOffset + (ev.screenX - state.startScreenX), false);
         }
-        return;
       }
+    };
 
-      const targetTab = tabActionMap[action.id];
-      if (!targetTab) return;
-      expandPill();
-      setActiveTab(targetTab);
-    },
-    [expandPill, handleClickOutside, isExpanded]
-  );
-
-  useWorkflowEvents(executeWorkflowAction);
-
-  const triggerWorkflowAction = useCallback(
-    async (id: WorkflowActionEnvelope["id"], args?: Record<string, unknown>) => {
-      const envelope: WorkflowActionEnvelope = {
-        id,
-        args,
-        source: "ui",
-        timestamp: Date.now(),
-      };
-      try {
-        const dispatched = await platformApi.dispatchWorkflowAction(id, args);
-        if (dispatched === null) {
-          executeWorkflowAction(envelope);
-        }
-      } catch {
-        executeWorkflowAction(envelope);
+    const onWindowPointerUp = (ev: PointerEvent) => {
+      const state = dragStateRef.current;
+      if (!state || ev.pointerId !== state.pointerId) return;
+      if (state.isDragging && !isTauriAvailable()) {
+        latestOffsetRef.current = state.startOffset + (ev.screenX - state.startScreenX);
       }
-    },
-    [executeWorkflowAction]
-  );
+      finishDrag(false);
+    };
 
-  // Handle click outside & window blur to collapse
+    const onWindowPointerCancel = (ev: PointerEvent) => {
+      // Annule le drag SANS le persister et réinitialise aussi l'état du hook de gestes.
+      cancelGesture();
+      const state = dragStateRef.current;
+      if (!state || ev.pointerId !== state.pointerId) return;
+      finishDrag(true);
+    };
+
+    const onWindowBlur = () => {
+      cancelGesture();
+      finishDrag(false);
+    };
+
+    window.addEventListener("pointermove", onWindowPointerMove);
+    window.addEventListener("pointerup", onWindowPointerUp);
+    window.addEventListener("pointercancel", onWindowPointerCancel);
+    window.addEventListener("blur", onWindowBlur);
+
+    dragStateRef.current = {
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startScreenX: e.screenX,
+      startOffset: latestOffsetRef.current,
+      generation: 0,
+      isDragging: false,
+      pointerId: e.pointerId,
+      captureTarget,
+      beginPromise: null,
+      stepInFlight: false,
+      queuedStep: false,
+      cleanupListeners: () => {
+        window.removeEventListener("pointermove", onWindowPointerMove);
+        window.removeEventListener("pointerup", onWindowPointerUp);
+        window.removeEventListener("pointercancel", onWindowPointerCancel);
+        window.removeEventListener("blur", onWindowBlur);
+      },
+    };
+
+    // Le geste de swipe n'est volontairement PAS armé ici : il est branché sur
+    // la zone dédiée (data-swipe-zone) de PillExpanded, ce qui désambiguïse le
+    // swipe du drag de fenêtre (top bar / pill repliée).
+  }, [cancelGesture, clearLongPress, finishDrag, targetStyle.width, updateHorizontalOffset, enqueueNativeDrag]);
+
+  const handlePointerUp = useCallback(() => {
+    finishDrag(false);
+  }, [finishDrag]);
+
+  const handlePointerCancel = useCallback(() => {
+    // pointercancel : annulation du drag sans persistance + reset des gestes.
+    cancelGesture();
+    finishDrag(true);
+  }, [cancelGesture, finishDrag]);
+
+  const openSettingsWindow = useCallback(() => {
+    void tauriInvoke("dispatch_workflow_action", {
+      actionId: "open_settings_window",
+    }).catch(() => {});
+    collapsePill();
+  }, [collapsePill]);
+
+  // Bounded sequential dismissal: no IPC burst and no history wipe when an
+  // item failed or when more than 30 notifications remain outside the batch.
+  const handleClearAllNotifications = useCallback(async () => {
+    const targets = notifications.slice(0, 30);
+    try {
+      for (const notification of targets) {
+        const dismissed = await dismissNotification(notification.id);
+        if (!dismissed) return;
+      }
+      if (targets.length === notifications.length) clearHistory();
+    } catch {
+      // dismissNotification already reports expected IPC failures. Keep any
+      // unexpected failure from becoming a global unhandled rejection.
+    }
+  }, [notifications, dismissNotification, clearHistory]);
+
+  const handleActivateNotification = useCallback(async (id: number) => {
+    clearLatest();
+    try {
+      await platformApi.activateNotification(id);
+      await dismissNotification(id);
+      handleClickOutside();
+    } catch (error) {
+      console.warn("[Pill] Failed to activate notification", error);
+    }
+  }, [clearLatest, dismissNotification, handleClickOutside]);
+
+  useWorkflowEvents(useCallback((action) => {
+    if (action.id === "toggle_expand") { isExpanded ? handleClickOutside() : expandPill(); return; }
+    if (action.id === "open_media_tab") { expandPill(); setActiveTab("media"); }
+    if (action.id === "open_notifications_tab") { expandPill(); setActiveTab("notifications"); }
+    if (action.id === "open_settings_tab") { collapsePill(); }
+  }, [collapsePill, expandPill, handleClickOutside, isExpanded]));
+
   useEffect(() => {
     if (!isExpanded) return;
-
-    let isSubscribed = true;
-    let unlistenTauriBlur: (() => void) | undefined;
-
-    const handleGlobalClick = (e: MouseEvent) => {
-      if (!isSubscribed) return;
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        collapsePill();
-      }
-    };
-
-    const handleBlur = () => {
-      if (!isSubscribed) return;
-      collapsePill();
-    };
-
-    // 250ms grace period so transient focus events during window resize/mount don't prematurely collapse
-    const timer = setTimeout(() => {
-      if (!isSubscribed) return;
-
-      document.addEventListener("click", handleGlobalClick);
-      window.addEventListener("blur", handleBlur);
-
-      listen("tauri://blur", () => {
-        if (isSubscribed) collapsePill();
-      })
-        .then((unlisten) => {
-          if (!isSubscribed) {
-            unlisten();
-          } else {
-            unlistenTauriBlur = unlisten;
-          }
-        })
-        .catch(() => {});
-    }, 250);
-
-    return () => {
-      isSubscribed = false;
-      clearTimeout(timer);
-      document.removeEventListener("click", handleGlobalClick);
-      window.removeEventListener("blur", handleBlur);
-      unlistenTauriBlur?.();
-    };
+    const onDocClick = (e: MouseEvent) => { if (containerRef.current && !containerRef.current.contains(e.target as Node)) collapsePill(); };
+    const timer = setTimeout(() => { document.addEventListener("click", onDocClick); window.addEventListener("blur", collapsePill); }, 250);
+    return () => { clearTimeout(timer); document.removeEventListener("click", onDocClick); window.removeEventListener("blur", collapsePill); };
   }, [isExpanded, collapsePill]);
+
+  const collapsedAriaLabel = `Obsidian Island. ${time}.${notifications.length > 0 ? ` ${notifications.length} notification${notifications.length === 1 ? "" : "s"}.` : ""}`;
+  const rawOpacity = (appSettings.appearance.opacity ?? 94) / 100;
+  const userAlpha = Math.max(0.15, Math.min(1, rawOpacity));
+  const borderAlpha = Math.max(0.08, Math.min(0.16, userAlpha * 0.16)).toFixed(2);
+  const surfaceBg = isBooting && bootPhase === "dot"
+    ? "rgba(88, 57, 242, 0.96)"
+    : isExpanded
+    ? `rgba(10, 10, 16, ${Math.min(0.96, userAlpha + 0.05).toFixed(2)})`
+    : `rgba(6, 6, 10, ${userAlpha.toFixed(2)})`;
 
   return (
     <>
       <ScreenReaderLiveRegions polite={politeAnnouncement} assertive={assertiveAnnouncement} />
       <motion.div
         ref={containerRef}
-        className="relative cursor-pointer"
+        className={`relative select-none ${isExpanded ? "cursor-default" : "cursor-pointer"}`}
         role={isExpanded ? "dialog" : "button"}
-        aria-label={isExpanded ? "PILLAR Dynamic Island - Expanded" : collapsedAriaLabel}
-        aria-modal={isExpanded ? "true" : undefined}
-        aria-expanded={isExpanded ? "true" : "false"}
-        tabIndex={isExpanded ? -1 : 0}
+        tabIndex={isExpanded ? -1 : 0} aria-modal={isExpanded ? "true" : undefined} aria-expanded={isExpanded}
+        aria-label={isExpanded ? "Obsidian Island - Expanded" : collapsedAriaLabel}
+        title={isExpanded ? undefined : "Cliquer pour ouvrir • Glisser horizontalement pour déplacer"}
         style={{
+          marginTop: pillTopOffset,
           transformOrigin: "top center",
-          backdropFilter,
-          WebkitBackdropFilter: backdropFilter,
-          boxShadow,
           overflow: "hidden",
-          border: "1px solid rgba(255, 255, 255, 0.10)",
-          borderTop: isNotch ? "none" : "1px solid rgba(255, 255, 255, 0.10)",
+          backgroundColor: surfaceBg,
+          backdropFilter: "blur(24px)",
+          WebkitBackdropFilter: "blur(24px)",
+          borderTop: isNotch ? "none" : `1px solid rgba(255, 255, 255, ${borderAlpha})`,
+          borderLeft: `1px solid rgba(255, 255, 255, ${borderAlpha})`,
+          borderRight: `1px solid rgba(255, 255, 255, ${borderAlpha})`,
+          borderBottom: `1px solid rgba(255, 255, 255, ${borderAlpha})`,
+          // Pas d’ombre extérieure : elle créait un halo noir dans les coins
+          // transparents. Les liserés inset conservent le relief sans ce défaut.
+          boxShadow: visualState === "peek"
+            ? "none"
+            : isExpanded
+            ? (isNotch
+                ? "inset 0 -1px 0 0 rgba(255, 255, 255, 0.10)"
+                : "inset 0 1px 0 0 rgba(255, 255, 255, 0.14)")
+            : (isNotch
+                ? "inset 0 -1px 0 0 rgba(255, 255, 255, 0.08)"
+                : "inset 0 1px 0 0 rgba(255, 255, 255, 0.13)"),
+          pointerEvents: "auto",
         }}
         initial={{ opacity: 0, scale: 0 }}
         animate={{
@@ -728,412 +740,126 @@ export function Pill() {
           scale: 1,
           width: targetStyle.width,
           height: targetStyle.height,
-          borderTopLeftRadius: isNotch ? 0 : targetStyle.borderRadius,
-          borderTopRightRadius: isNotch ? 0 : targetStyle.borderRadius,
-          borderBottomLeftRadius: targetStyle.borderRadius,
-          borderBottomRightRadius: targetStyle.borderRadius,
-          backgroundColor:
-            isBooting && bootPhase === "dot"
-              ? "radial-gradient(circle, rgba(124,92,255,0.85) 0%, rgba(69,42,212,0.65) 100%)"
-              : isExpanded
-              ? "rgba(10, 10, 16, 0.72)"
-              : "rgba(10, 10, 16, 0.52)",
+          borderRadius: isNotch
+            ? `0px 0px ${targetStyle.borderRadius}px ${targetStyle.borderRadius}px`
+            : `${targetStyle.borderRadius}px`,
+          backgroundColor: surfaceBg,
         }}
-        transition={
-          reducedMotion
-            ? { duration: 0.1, ease: "easeOut" }
-            : isBooting
-            ? springConfig.snappy
-            : isExpanded
-            ? springConfig.appleExpand
-            : springConfig.appleCollapse
-        }
-        whileTap={!isExpanded ? { scale: 0.965, transition: { duration: 0.08 } } : undefined}
+        transition={reducedMotion ? { duration: 0.1 } : isBooting ? springConfig.snappy : isExpanded ? springConfig.appleExpand : springConfig.appleCollapse}
+        whileTap={!isExpanded ? { scale: 0.965, originY: 0, transition: { duration: 0.08 } } : undefined}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        onPointerDown={gestureHandlers.onPointerDown}
-        onPointerMove={gestureHandlers.onPointerMove}
-        onPointerUp={gestureHandlers.onPointerUp}
-        onContextMenu={gestureHandlers.onContextMenu}
-        onClick={() => {
-          if (isShowingIncomingNotification) return;
-          togglePill();
-          triggerActivity();
-        }}
-        onKeyDown={(e) => {
-          if (!isExpanded && (e.key === "Enter" || e.key === " ")) {
+        onWheel={handleCollapsedWheel}
+        onMouseDown={(e) => {
+          if (e.button === 1 && !isExpanded && Boolean(mediaSession.media?.title)) {
             e.preventDefault();
-            togglePill();
-            triggerActivity();
+            e.stopPropagation();
+            void platformApi.mediaPlayPause().catch(() => {});
           }
         }}
+        onClick={() => {
+          if (dragJustEndedRef.current) return;
+          if (!showIncomingToast && !showBluetoothToast && !showVolumeToast) {
+            togglePill();
+          }
+        }}
+        onKeyDown={(e) => {
+          // Pill repliée (role=button) : Entrée/Espace déclenchent la MÊME action
+          // que le clic. On ignore les events remontant des contrôles internes.
+          if (isExpanded || e.target !== e.currentTarget) return;
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          if (dragJustEndedRef.current) return;
+          if (!showIncomingToast && !showBluetoothToast && !showVolumeToast) {
+            togglePill();
+          }
+        }}
+        onPointerDown={handlePointerDown}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+        onContextMenu={gestureHandlers.onContextMenu}
       >
-        {/* Top subtle frosted glass specular highlight */}
-        <motion.div
-          className="absolute inset-x-0 top-0 h-[52%] rounded-t-[inherit] pointer-events-none"
-          animate={{
-            opacity: isExpanded ? 0.75 : 1,
-          }}
-          transition={{ duration: 0.25 }}
+        <div
+          data-testid="pill-ambilight-overlay"
+          className="absolute inset-0 pointer-events-none transition-all duration-500"
           style={{
-            background:
-              "linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, transparent 100%)",
+            background: isExpanded
+              ? `radial-gradient(120% 90% at 18% 0%, ${hexToRgba(effectiveAccent, useAlbumAccent && albumAccent ? 0.18 : 0.11)} 0%, rgba(255, 255, 255, 0.02) 45%, transparent 75%)`
+              : hasMediaPlaying && useAlbumAccent && albumAccent
+              ? `radial-gradient(100% 100% at 30% 50%, ${hexToRgba(effectiveAccent, 0.15)} 0%, transparent 72%)`
+              : "radial-gradient(100% 100% at 50% 0%, rgba(255, 255, 255, 0.04) 0%, transparent 70%)",
           }}
         />
-
-        {/* Background state indicators */}
-        {backgroundStates.length > 0 && !isExpanded && !isShowingIncomingNotification && (
-          <StateIndicators states={backgroundStates} position="right" />
+        {!isNotch && visualState !== "peek" && (
+          <div className="absolute inset-x-4 top-0 h-[1px] pointer-events-none" style={{ background: "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.22) 50%, transparent 100%)" }} />
         )}
-
-        {/* Collapsed / Morphing Notification Content */}
-        <AnimatePresence mode="popLayout">
-          {isShowingIncomingNotification && latestNotification ? (
-            <NotificationToast
-              key={`morph-notif-${latestNotification.id}`}
-              notification={latestNotification}
-              phase={notificationPhase}
-              onDismiss={() => {
-                const id = latestNotification.id;
-                clearLatestNotification();
-                void dismissNotification(id);
-              }}
-              onActivate={(id) => {
-                clearLatestNotification();
-                void handleActivateNotification(id);
-              }}
+        <AnimatePresence initial={false}>
+          {showIncomingToast && latestNotification ? (
+            <NotificationToast key={`toast-${latestNotification.id}`} notification={latestNotification} phase={notificationPhase} reducedMotion={reducedMotion} onDismiss={() => { clearLatest(); dismissNotification(latestNotification.id); }} onActivate={handleActivateNotification} />
+          ) : showBluetoothToast && bluetoothToast ? (
+            <BluetoothToast key={`bt-${bluetoothToast.id}`} device={bluetoothToast} onDismiss={dismissBluetoothToast} />
+          ) : showVolumeToast && volumeHud ? (
+            <VolumeHudToast key="live-volume-hud" volume={volumeHud} accentColor={effectiveAccent} />
+          ) : !isBooting && !isExpanded ? (
+            <PillCollapsed
+              key="pill-collapsed"
+              toggleRef={pillToggleRef}
+              time={time}
+              date={showIdleClockDate ? shortDateStr : null}
+              showClock={showIdleClock}
+              isHovering={isHovering}
+              isPeeking={visualState === "peek"}
+              isSleeping={isMascotSleeping}
+              audioLevelEnabled={audioLevelEnabled}
+              accentColor={effectiveAccent}
+              hasMediaPlaying={hasMediaPlaying}
+              isPlaying={hasMediaPlaying}
+              showMediaInIdle={showMediaInIdle}
+              mediaTitle={mediaSession.media?.title}
+              showMediaIndicator={appSettings.layout.idle_indicators.media}
+              showNotificationIndicator={appSettings.layout.idle_indicators.notifications}
+              unreadCount={notifications.length}
+              privacy={livePrivacy}
+              downloads={liveDownloads}
+              onToggleMicMute={() => { void toggleMicMute(); }}
+              onOpenDownload={(fullPath) => { void openDownloadTarget(fullPath); }}
+              reducedMotion={reducedMotion}
             />
-          ) : (
-            !isBooting &&
-            !isExpanded && (
-              <motion.div
-                key="idle-pill-content"
-                ref={pillToggleRef}
-                className="absolute inset-0 w-full h-full flex items-center justify-between pointer-events-none select-none px-3.5"
-                style={{ transformOrigin: "top center" }}
-                initial={
-                  reducedMotion
-                    ? { opacity: 0 }
-                    : { opacity: 0, scale: 0.75, y: -6, filter: "blur(4px)" }
-                }
-                animate={
-                  reducedMotion
-                    ? { opacity: 1 }
-                    : {
-                        opacity: 1,
-                        scale: 1,
-                        y: 0,
-                        filter: "blur(0px)",
-                        transition: {
-                          type: "spring",
-                          stiffness: 280,
-                          damping: 22,
-                          mass: 0.8,
-                          delay: 0.18,
-                        },
-                      }
-                }
-                exit={
-                  reducedMotion
-                    ? { opacity: 0 }
-                    : {
-                        opacity: 0,
-                        scale: 0.75,
-                        y: -4,
-                        filter: "blur(4px)",
-                        transition: {
-                          duration: 0.14,
-                          ease: [0.32, 0.72, 0, 1],
-                        },
-                      }
-                }
-              >
-                {/* Left slot: Mascot Eyes (or Media waves if playing) */}
-                <div className="flex items-center justify-start w-[32px] h-full flex-shrink-0">
-                  {showMediaInIdle ? (
-                    <MediaIndicator isPlaying={true} />
-                  ) : (
-                    <MascotEyes isHovering={isHovering} />
-                  )}
-                </div>
-
-                {/* Center slot: Clean, crisp Apple Time */}
-                <div className="flex items-center justify-center flex-1 h-full min-w-0">
-                  <span
-                    className="text-[13px] font-medium tracking-tight text-white/95 tabular-nums"
-                    style={{ fontVariantNumeric: "tabular-nums" }}
-                  >
-                    {time}
-                  </span>
-                </div>
-
-                {/* Right slot: Clean symmetry without permanent notification badge */}
-                <div className="flex items-center justify-end w-[32px] h-full flex-shrink-0">
-                  <span
-                    className="w-1.5 h-1.5 rounded-full"
-                    style={{
-                      backgroundColor: "rgba(255, 255, 255, 0.25)",
-                    }}
-                  />
-                </div>
-              </motion.div>
-            )
-          )}
+          ) : null}
         </AnimatePresence>
-
-        {/* Content area - only show when expanded */}
         <AnimatePresence>
           {isExpanded && (
-            <motion.div
-              ref={expandedContentRef}
-              key="expanded-pill-content"
-              className="absolute inset-0 flex flex-col px-3.5 pt-2 pb-2"
-              role="region"
-              aria-label="PILLAR expanded content"
-              onClick={(e) => e.stopPropagation()}
-              onPointerDown={(e) => e.stopPropagation()}
-              style={{ transformOrigin: "top center" }}
-              initial={
-                reducedMotion
-                  ? { opacity: 0 }
-                  : { opacity: 0, scaleY: 0.75, scaleX: 0.90, y: -16, filter: "blur(8px)" }
-              }
-              animate={
-                reducedMotion
-                  ? { opacity: 1 }
-                  : {
-                      opacity: 1,
-                      scaleY: 1,
-                      scaleX: 1,
-                      y: 0,
-                      filter: "blur(0px)",
-                      transition: {
-                        type: "spring",
-                        stiffness: 220,
-                        damping: 20,
-                        mass: 0.9,
-                        delay: 0.05,
-                      },
-                    }
-              }
-              exit={
-                reducedMotion
-                  ? { opacity: 0 }
-                  : {
-                      opacity: 0,
-                      scaleY: 0.80,
-                      scaleX: 0.92,
-                      y: -12,
-                      filter: "blur(8px)",
-                      transition: {
-                        duration: 0.20,
-                        ease: [0.32, 0.72, 0, 1],
-                      },
-                    }
-              }
-            >
-              {/* Sleek Apple Dynamic Island Top Bar: Segmented Pill Switcher + Contextual Action */}
-              <div className="flex items-center justify-between gap-2 mb-2 flex-shrink-0">
-                <div
-                  className="inline-flex items-center p-0.5 rounded-full"
-                  style={{
-                    backgroundColor: "rgba(255, 255, 255, 0.06)",
-                    border: "1px solid rgba(255, 255, 255, 0.08)",
-                  }}
-                  role="tablist"
-                  aria-label="Modules de l'Island"
-                >
-                  {safeTabs.map((tab) => {
-                    const isSelected = activeTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        id={`tab-${tab.id}`}
-                        role="tab"
-                        type="button"
-                        aria-selected={isSelected}
-                        aria-controls={`panel-${tab.id}`}
-                        aria-label={
-                          tab.id === "notifications" && notifications.length > 0
-                            ? `Notifications (${notifications.length} non lues)`
-                            : tab.ariaLabel
-                        }
-                        tabIndex={isSelected ? 0 : -1}
-                        className={`relative px-3 py-1 rounded-full text-[11.5px] font-medium transition-colors flex items-center gap-1.5 select-none ${
-                          isSelected ? "text-white font-semibold" : "text-white/55 hover:text-white/85"
-                        }`}
-                        onClick={() => setActiveTab(tab.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            setActiveTab(tab.id);
-                          }
-                        }}
-                      >
-                        {isSelected && (
-                          <motion.div
-                            layoutId="island-tab-indicator"
-                            className="absolute inset-0 rounded-full"
-                            style={{
-                              background: "rgba(255, 255, 255, 0.14)",
-                              border: "1px solid rgba(255, 255, 255, 0.16)",
-                            }}
-                            transition={{ type: "spring", stiffness: 480, damping: 34 }}
-                          />
-                        )}
-                        <span className="relative z-10 flex-shrink-0" aria-hidden="true">
-                          {tab.icon}
-                        </span>
-                        <span className="relative z-10">{tab.label}</span>
-                        {tab.hasBadge && notifications.length > 0 && (
-                          <span
-                            className="relative z-10 ml-0.5 px-1.5 min-w-[16px] h-[15px] bg-white/20 rounded-full text-[10px] text-white font-semibold flex items-center justify-center tabular-nums"
-                            aria-label={`${notifications.length} notifications`}
-                          >
-                            {notifications.length > 99 ? "99+" : notifications.length}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Right side: Contextual Action + Close Button */}
-                <div className="flex items-center gap-1.5 flex-shrink-0">
-                  {activeTab === "notifications" && notifications.length > 0 ? (
-                    <motion.button
-                      type="button"
-                      className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-white/[0.08] text-white/70 hover:text-white hover:bg-white/[0.15] border border-white/[0.08] transition-colors select-none"
-                      onClick={() => {
-                        notifications.slice(0, 30).forEach((n) => {
-                          void dismissNotification(n.id);
-                        });
-                        clearNotificationHistory();
-                      }}
-                      {...microInteractions.button}
-                    >
-                      Tout effacer
-                    </motion.button>
-                  ) : (
-                    <span className="text-white/40 text-[11px] font-medium tabular-nums pr-0.5 select-none">
-                      {dateStr} • {time}
-                    </span>
-                  )}
-
-                  {/* Close / Collapse button */}
-                  <motion.button
-                    type="button"
-                    className="w-6 h-6 rounded-full bg-white/[0.07] hover:bg-white/[0.18] active:scale-95 border border-white/[0.09] flex items-center justify-center text-white/50 hover:text-white transition-colors cursor-pointer select-none"
-                    aria-label="Fermer l'Island"
-                    title="Fermer (Échap)"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleClickOutside();
-                    }}
-                    {...microInteractions.button}
-                  >
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
-                      <line x1="18" y1="6" x2="6" y2="18" />
-                      <line x1="6" y1="6" x2="18" y2="18" />
-                    </svg>
-                  </motion.button>
-                </div>
-              </div>
-
-              {/* Main content area - Tabbed modules */}
-              <div className="flex-1 flex flex-col min-h-0 overflow-hidden w-full">
-                <AnimatePresence mode="wait">
-                  {activeTab === "media" && (
-                    <motion.div
-                      key="media"
-                      id="panel-media"
-                      role="tabpanel"
-                      aria-labelledby="tab-media"
-                      className="flex flex-col flex-1 min-h-0 overflow-hidden"
-                      initial={{ opacity: 0, x: -14 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: 14 }}
-                      transition={{ duration: panelTransitionDuration }}
-                    >
-                      <MediaExpanded
-                        media={media}
-                        recentSources={recentSources}
-                        timeline={timeline}
-                        playbackInfo={playbackInfo}
-                        nextTrack={nextTrack}
-                        accentColor={effectiveAccentColor}
-                        thumbnail={albumThumbnail}
-                        onPlayPause={playPause}
-                        onNext={mediaNext}
-                        onPrevious={mediaPrevious}
-                        onToggleRepeat={toggleRepeat}
-                        onToggleShuffle={toggleShuffle}
-                        onPauseOthers={pauseOtherSessions}
-                        onSeek={seekTo}
-                      />
-                    </motion.div>
-                  )}
-
-                  {activeTab === "notifications" && (
-                    <motion.div
-                      key="notifications"
-                      id="panel-notifications"
-                      role="tabpanel"
-                      aria-labelledby="tab-notifications"
-                      className="flex flex-col flex-1 min-h-0 overflow-hidden"
-                      initial={{ opacity: 0, x: -14 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: 14 }}
-                      transition={{ duration: panelTransitionDuration }}
-                    >
-                      <NotificationsList
-                        notifications={notifications}
-                        hasAccess={hasNotificationAccess}
-                        onDismiss={dismissNotification}
-                        onActivate={handleActivateNotification}
-                      />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            </motion.div>
+            <PillExpanded
+              key="pill-expanded"
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
+              onClose={handleClickOutside}
+              mediaSession={mediaSession}
+              accentColor={effectiveAccent}
+              thumbnail={thumbnail}
+              notifications={notifications}
+              hasNotificationAccess={hasAccess}
+              onDismissNotification={dismissNotification}
+              onActivateNotification={handleActivateNotification}
+              onClearAllNotifications={handleClearAllNotifications}
+              time={time}
+              dateStr={dateStr}
+              vinylCover={appSettings.appearance?.vinyl_cover !== false}
+              reducedMotion={reducedMotion}
+              restoreFocusRef={pillToggleRef}
+              onDragStart={handlePointerDown}
+              onOpenSettingsWindow={openSettingsWindow}
+              swipeHandlers={gestureHandlers}
+            />
           )}
         </AnimatePresence>
-
         {contextMenu.isOpen && (
-          <div
-            className="fixed inset-0 z-[120]"
-            onClick={closeContextMenu}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              closeContextMenu();
-            }}
-          >
-            <div
-              className="absolute min-w-[150px] rounded-xl border border-white/15 bg-black/85 backdrop-blur-md p-1.5"
-              style={{ left: contextMenu.x, top: contextMenu.y }}
-            >
-              <button
-                type="button"
-                className="w-full text-left text-[11px] text-white/85 px-2.5 py-1.5 rounded-lg hover:bg-white/10"
-                onClick={() => {
-                  void triggerWorkflowAction("toggle_expand");
-                  closeContextMenu();
-                }}
-              >
-                {isExpanded ? "Réduire" : "Déplier"}
-              </button>
-              {isExpanded && (
-                <button
-                  type="button"
-                  className="w-full text-left text-[11px] text-white/85 px-2.5 py-1.5 rounded-lg hover:bg-white/10"
-                  onClick={() => {
-                    goToTab(1);
-                    closeContextMenu();
-                  }}
-                >
-                  Changer d'onglet
-                </button>
+          <div className="fixed inset-0 z-[120]" onClick={closeContextMenu}>
+            <div className="absolute min-w-[150px] rounded-xl border border-white/15 bg-black/85 backdrop-blur-md p-1.5" style={{ left: contextMenu.x, top: contextMenu.y }}>
+              <button className="w-full text-left text-[11px] text-white/85 px-2.5 py-1.5 rounded-lg hover:bg-white/10" onClick={() => { togglePill(); closeContextMenu(); }}>{isExpanded ? "Réduire" : "Déplier"}</button>
+              <button className="w-full text-left text-[11px] text-white/85 px-2.5 py-1.5 rounded-lg hover:bg-white/10" onClick={() => { openSettingsWindow(); closeContextMenu(); }}>Réglages...</button>
+              {Math.abs(horizontalOffset) > 2 && (
+                <button className="w-full text-left text-[11px] text-indigo-300 hover:text-white px-2.5 py-1.5 rounded-lg hover:bg-white/10" onClick={() => { updateHorizontalOffset(0, true); closeContextMenu(); }}>Recentrer au milieu</button>
               )}
             </div>
           </div>

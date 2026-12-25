@@ -34,6 +34,42 @@ const DEFAULT_CONFIG: AdaptivePollingConfig = {
   deepSleepThreshold: 300000, // 5 minutes
 };
 
+/**
+ * Resolves the effective polling interval for an activity state.
+ *
+ * The result is clamped to stay monotonic — active <= base < low < idle <=
+ * deep sleep — so a misconfigured interval (e.g. a `deepSleepInterval`
+ * faster than the idle interval) can never make a sleep state poll MORE
+ * often than an awake one.
+ */
+export function resolvePollingInterval(
+  config: AdaptivePollingConfig,
+  activityLevel: ActivityLevel,
+  isDeepSleep: boolean
+): number {
+  const base = Math.max(1, config.baseInterval);
+  const active = Math.min(Math.max(1, config.activeInterval), base);
+  const low = base * 2;
+  const idle = base * 3;
+  const deepSleep = Math.max(Math.max(1, config.deepSleepInterval), idle);
+
+  if (isDeepSleep) {
+    return deepSleep;
+  }
+
+  switch (activityLevel) {
+    case "high":
+      return active;
+    case "medium":
+      return base;
+    case "low":
+      return low;
+    case "idle":
+    default:
+      return idle;
+  }
+}
+
 export function useAdaptivePolling(
   config: Partial<AdaptivePollingConfig> = {}
 ): UseAdaptivePollingReturn {
@@ -62,21 +98,7 @@ export function useAdaptivePolling(
   
   // Calculate current polling interval based on activity level
   const getCurrentInterval = useCallback((): number => {
-    if (isDeepSleep) {
-      return fullConfig.deepSleepInterval;
-    }
-    
-    switch (activityLevel) {
-      case "high":
-        return fullConfig.activeInterval;
-      case "medium":
-        return fullConfig.baseInterval;
-      case "low":
-        return fullConfig.baseInterval * 2;
-      case "idle":
-      default:
-        return fullConfig.baseInterval * 3;
-    }
+    return resolvePollingInterval(fullConfig, activityLevel, isDeepSleep);
   }, [activityLevel, isDeepSleep, fullConfig]);
   
   // Trigger activity (call this when user interacts with the app)

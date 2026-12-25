@@ -41,6 +41,19 @@ export function useDesktopGestures({
     }
   }, []);
 
+  // Réinitialise l'état du geste en cours SANS déclencher de swipe.
+  // Utilisé sur pointercancel, blur fenêtre ou fin de drag de fenêtre volontaire.
+  const cancelGesture = useCallback(() => {
+    startXRef.current = null;
+    startYRef.current = null;
+    clearLongPress();
+  }, [clearLongPress]);
+
+  const onPointerCancel = useCallback((_e: React.PointerEvent) => {
+    if (!enabled) return;
+    cancelGesture();
+  }, [cancelGesture, enabled]);
+
   const onPointerDown = useCallback((e: React.PointerEvent) => {
     if (!enabled) return;
     startXRef.current = e.clientX;
@@ -93,12 +106,15 @@ export function useDesktopGestures({
     onPointerDown,
     onPointerMove,
     onPointerUp,
+    onPointerCancel,
     onContextMenu,
-  }), [onContextMenu, onPointerDown, onPointerMove, onPointerUp]);
+  }), [onContextMenu, onPointerDown, onPointerMove, onPointerUp, onPointerCancel]);
 
   return {
     handlers,
     contextMenu,
     closeContextMenu,
+    clearLongPress,
+    cancelGesture,
   };
 }

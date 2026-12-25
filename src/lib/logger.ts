@@ -1,3 +1,5 @@
+import { invoke as coreInvoke } from "@tauri-apps/api/core";
+
 /**
  * Centralized logger. Single point of control for log routing, level filtering,
  * and forwarding to the Tauri backend (so logs survive across app restarts).
@@ -37,8 +39,10 @@ function getTauriInvoke(): ((cmd: string, args?: Record<string, unknown>) => Pro
   if (typeof window === "undefined") return null;
   const win = window as Window & {
     __TAURI__?: { core?: { invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> } };
+    __TAURI_INTERNALS__?: object;
   };
-  return win.__TAURI__?.core?.invoke ?? null;
+  const hasRuntime = Boolean(win.__TAURI_INTERNALS__ || win.__TAURI__?.core?.invoke);
+  return hasRuntime ? coreInvoke : null;
 }
 
 function forwardToBackend(scope: string, message: string, detail?: unknown): void {
@@ -101,4 +105,4 @@ export function createLogger(scope: string): Logger {
   };
 }
 
-export const rootLogger = createLogger("pillar");
+export const rootLogger = createLogger("obsidian-island");

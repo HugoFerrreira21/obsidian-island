@@ -1,12 +1,11 @@
 import { motion, AnimatePresence } from "motion/react";
-import { useMemo, useCallback } from "react";
+import { forwardRef, useMemo, useCallback, useState, useEffect, type CSSProperties } from "react";
 import type { SystemNotification } from "../../../hooks/useNotifications";
 import {
-  notificationAnimations,
-  microInteractions,
-  PILL_DURATION_FAST,
+  createMicroInteractions,
+  createNotificationAnimations,
+  getPillDurations,
   gpuLayerHints,
-  prefersReducedMotion,
 } from "../animations";
 
 // =============================================================================
@@ -15,12 +14,25 @@ import {
 
 export type NotificationPhase = "idle" | "incoming" | "absorbing" | "showing";
 
-interface AppVisuals {
+export interface AppVisuals {
   hex: string;
   rgb: string;
   gradient: string;
   solid: string;
-  iconType: "chat" | "mail" | "browser" | "music" | "code" | "bell";
+  iconType:
+    | "antigravity"
+    | "discord"
+    | "whatsapp"
+    | "telegram"
+    | "spotify"
+    | "steam"
+    | "windows"
+    | "chat"
+    | "mail"
+    | "browser"
+    | "music"
+    | "code"
+    | "bell";
 }
 
 // =============================================================================
@@ -46,31 +58,89 @@ const fallbackPalettes: Array<Omit<AppVisuals, "iconType">> = [
 
 const visualsCache = new Map<string, AppVisuals>();
 
-function getAppVisuals(appName: string): AppVisuals {
+/** Splits a display name or AUMID into lowercase alphanumeric tokens. */
+function tokenizeAppIdentity(value: string): Set<string> {
+  const tokens = new Set<string>();
+  for (const token of value.toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+    if (token) tokens.add(token);
+  }
+  return tokens;
+}
+
+export function getAppVisuals(appName: string, aumid?: string): AppVisuals {
   const key = appName || "Système";
-  const cached = visualsCache.get(key);
+  const cacheKey = aumid ? `${key}::${aumid}` : key;
+  const cached = visualsCache.get(cacheKey);
   if (cached) return cached;
 
-  const lower = key.toLowerCase();
+  const nameTokens = tokenizeAppIdentity(key);
+  const aumidTokens = aumid ? tokenizeAppIdentity(aumid) : null;
+  // Exact token matching only (display name or AUMID): substring matching
+  // caused collisions such as "arc" in "Search", "edge" in "Knowledge" and
+  // "git" in "Digital".
+  const matches = (...tokens: string[]): boolean =>
+    tokens.some(
+      (token) => nameTokens.has(token) || (aumidTokens !== null && aumidTokens.has(token))
+    );
   let result: AppVisuals;
 
-  if (lower.includes("discord")) {
+  if (matches("antigravity", "gemini")) {
     result = {
-      hex: "#818cf8",
-      rgb: "129, 140, 248",
-      gradient: "from-indigo-500/40 to-indigo-600/20",
-      solid: "bg-indigo-500",
-      iconType: "chat",
+      hex: "#c084fc",
+      rgb: "192, 132, 252",
+      gradient: "from-purple-500/40 via-indigo-500/35 to-cyan-500/30",
+      solid: "bg-purple-500",
+      iconType: "antigravity" as const,
     };
-  } else if (lower.includes("whatsapp")) {
+  } else if (matches("discord")) {
     result = {
-      hex: "#34d399",
-      rgb: "52, 211, 153",
-      gradient: "from-emerald-500/40 to-emerald-600/20",
-      solid: "bg-emerald-500",
-      iconType: "chat",
+      hex: "#5865F2",
+      rgb: "88, 101, 242",
+      gradient: "from-indigo-500/45 to-indigo-600/25",
+      solid: "bg-[#5865F2]",
+      iconType: "discord" as const,
     };
-  } else if (lower.includes("telegram") || lower.includes("signal") || lower.includes("messages")) {
+  } else if (matches("whatsapp")) {
+    result = {
+      hex: "#25D366",
+      rgb: "37, 211, 102",
+      gradient: "from-emerald-500/45 to-emerald-600/25",
+      solid: "bg-[#25D366]",
+      iconType: "whatsapp" as const,
+    };
+  } else if (matches("telegram")) {
+    result = {
+      hex: "#229ED9",
+      rgb: "34, 158, 217",
+      gradient: "from-sky-500/45 to-sky-600/25",
+      solid: "bg-[#229ED9]",
+      iconType: "telegram" as const,
+    };
+  } else if (matches("spotify", "deezer")) {
+    result = {
+      hex: "#1DB954",
+      rgb: "29, 185, 84",
+      gradient: "from-green-500/45 to-green-600/25",
+      solid: "bg-[#1DB954]",
+      iconType: "spotify" as const,
+    };
+  } else if (matches("steam")) {
+    result = {
+      hex: "#38bdf8",
+      rgb: "56, 189, 248",
+      gradient: "from-slate-700/60 to-sky-600/30",
+      solid: "bg-sky-600",
+      iconType: "steam" as const,
+    };
+  } else if (matches("windows", "système", "system", "defender")) {
+    result = {
+      hex: "#0078D4",
+      rgb: "0, 120, 212",
+      gradient: "from-blue-500/45 to-cyan-600/25",
+      solid: "bg-[#0078D4]",
+      iconType: "windows" as const,
+    };
+  } else if (matches("signal", "messages")) {
     result = {
       hex: "#38bdf8",
       rgb: "56, 189, 248",
@@ -78,7 +148,7 @@ function getAppVisuals(appName: string): AppVisuals {
       solid: "bg-sky-500",
       iconType: "chat",
     };
-  } else if (lower.includes("slack") || lower.includes("teams")) {
+  } else if (matches("slack", "teams")) {
     result = {
       hex: "#a78bfa",
       rgb: "167, 139, 250",
@@ -86,7 +156,7 @@ function getAppVisuals(appName: string): AppVisuals {
       solid: "bg-violet-500",
       iconType: "chat",
     };
-  } else if (lower.includes("mail") || lower.includes("outlook") || lower.includes("thunderbird") || lower.includes("gmail")) {
+  } else if (matches("mail", "outlook", "thunderbird", "gmail")) {
     result = {
       hex: "#60a5fa",
       rgb: "96, 165, 250",
@@ -94,15 +164,7 @@ function getAppVisuals(appName: string): AppVisuals {
       solid: "bg-blue-500",
       iconType: "mail",
     };
-  } else if (lower.includes("spotify") || lower.includes("music") || lower.includes("itunes")) {
-    result = {
-      hex: "#4ade80",
-      rgb: "74, 222, 128",
-      gradient: "from-green-500/40 to-green-600/20",
-      solid: "bg-green-500",
-      iconType: "music",
-    };
-  } else if (lower.includes("chrome") || lower.includes("edge") || lower.includes("firefox") || lower.includes("brave") || lower.includes("arc")) {
+  } else if (matches("chrome", "edge", "firefox", "brave", "arc")) {
     result = {
       hex: "#38bdf8",
       rgb: "56, 189, 248",
@@ -110,7 +172,7 @@ function getAppVisuals(appName: string): AppVisuals {
       solid: "bg-sky-500",
       iconType: "browser",
     };
-  } else if (lower.includes("code") || lower.includes("cursor") || lower.includes("terminal") || lower.includes("git")) {
+  } else if (matches("code", "cursor", "terminal", "git", "github", "powershell")) {
     result = {
       hex: "#60a5fa",
       rgb: "96, 165, 250",
@@ -124,68 +186,113 @@ function getAppVisuals(appName: string): AppVisuals {
   }
 
   if (visualsCache.size > 120) visualsCache.clear();
-  visualsCache.set(key, result);
+  visualsCache.set(cacheKey, result);
   return result;
 }
 
-function AppGlyph({ appName, visuals, size = "md" }: { appName: string; visuals: AppVisuals; size?: "sm" | "md" }) {
-  const iconSize = size === "sm" ? 14 : 16;
-
-  switch (visuals.iconType) {
-    case "chat":
-      return (
-        <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-        </svg>
-      );
-    case "mail":
-      return (
-        <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <rect width="20" height="16" x="2" y="4" rx="3" />
-          <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-        </svg>
-      );
-    case "browser":
-      return (
-        <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="10" />
-          <line x1="2" x2="22" y1="12" y2="12" />
-          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-        </svg>
-      );
-    case "music":
-      return (
-        <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M9 18V5l12-2v13" />
-          <circle cx="6" cy="18" r="3" />
-          <circle cx="18" cy="16" r="3" />
-        </svg>
-      );
-    case "code":
-      return (
-        <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <polyline points="16 18 22 12 16 6" />
-          <polyline points="8 6 2 12 8 18" />
-        </svg>
-      );
-    default: {
-      const initial = (appName || "N").trim().charAt(0).toUpperCase();
-      return (
-        <span className={`${size === "sm" ? "text-[12px]" : "text-[14px]"} font-bold text-white uppercase tracking-tight`}>
-          {initial}
-        </span>
-      );
-    }
-  }
+function AppInitial({
+  appName,
+  visuals,
+  className,
+}: {
+  appName: string;
+  visuals: AppVisuals;
+  className: string;
+}) {
+  const initial = Array.from(appName.trim())[0]?.toLocaleUpperCase() || "?";
+  return (
+    <span
+      data-testid="notification-app-initial"
+      aria-hidden="true"
+      className={`flex items-center justify-center font-bold leading-none text-white ${className}`}
+      style={{ textShadow: `0 1px 8px rgba(${visuals.rgb}, 0.45)` }}
+    >
+      {initial}
+    </span>
+  );
 }
 
-export function formatRelativeTimeFr(timestamp: number): string {
-  const diff = Math.max(0, Date.now() - timestamp);
+const SAFE_NOTIFICATION_ICON = /^data:image\/(?:png|jpeg|gif|bmp);base64,[a-z0-9+/=]+$/i;
+
+function getNotificationTint(visuals: AppVisuals, intense = false): string {
+  const startAlpha = intense ? 0.24 : 0.16;
+  const endAlpha = intense ? 0.08 : 0.045;
+  return `linear-gradient(135deg, rgba(${visuals.rgb}, ${startAlpha}) 0%, rgba(${visuals.rgb}, ${endAlpha}) 62%, rgba(255, 255, 255, 0.025) 100%)`;
+}
+
+interface NotificationIconProps {
+  icon?: string;
+  appName: string;
+  visuals: AppVisuals;
+  badgeClassName: string;
+  badgeStyle?: CSSProperties;
+  initialClassName: string;
+  imageClassName: string;
+}
+
+function NotificationIcon({
+  icon,
+  appName,
+  visuals,
+  badgeClassName,
+  badgeStyle,
+  initialClassName,
+  imageClassName,
+}: NotificationIconProps) {
+  const [failedIcon, setFailedIcon] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFailedIcon(null);
+  }, [icon]);
+
+  if (icon && failedIcon !== icon && SAFE_NOTIFICATION_ICON.test(icon)) {
+    return (
+      <img
+        data-testid="notification-native-icon"
+        src={icon}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        className={`${imageClassName} object-contain pointer-events-none select-none`}
+        onError={() => setFailedIcon(icon)}
+      />
+    );
+  }
+
+  return (
+    <span
+      className={`flex items-center justify-center ${badgeClassName}`}
+      style={badgeStyle}
+    >
+      <AppInitial
+        appName={appName}
+        visuals={visuals}
+        className={initialClassName}
+      />
+    </span>
+  );
+}
+
+export function formatRelativeTimeFr(timestamp: number, now: number = Date.now()): string {
+  const diff = Math.max(0, now - timestamp);
   if (diff < 45_000) return "à l'instant";
   if (diff < 3_600_000) return `il y a ${Math.floor(diff / 60_000)} min`;
   if (diff < 86_400_000) return `il y a ${Math.floor(diff / 3_600_000)} h`;
   if (diff < 172_800_000) return "hier";
   return new Date(timestamp).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+}
+
+/**
+ * Slow clock tick so relative times re-render periodically instead of being
+ * memoized forever on the notification timestamp alone.
+ */
+export function useClockTick(intervalMs = 30_000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(interval);
+  }, [intervalMs]);
+  return now;
 }
 
 // =============================================================================
@@ -195,16 +302,21 @@ export function formatRelativeTimeFr(timestamp: number): string {
 interface NotificationIndicatorProps {
   count: number;
   appName: string;
+  icon?: string;
   isNew?: boolean;
   layoutId?: string;
+  reducedMotion?: boolean;
 }
 
 export function NotificationIndicator({
   count,
   appName,
+  icon,
   isNew = false,
   layoutId = "notification-badge",
+  reducedMotion = false,
 }: NotificationIndicatorProps) {
+  const animations = useMemo(() => createNotificationAnimations(reducedMotion), [reducedMotion]);
   if (count === 0) return null;
   const visuals = getAppVisuals(appName);
 
@@ -212,16 +324,23 @@ export function NotificationIndicator({
     <motion.div
       {...(layoutId != null ? { layoutId } : {})}
       className="flex items-center gap-1"
-      initial={notificationAnimations.badge.initial}
+      initial={animations.badge.initial}
       animate={{
-        ...notificationAnimations.badge.animate,
+        ...animations.badge.animate,
         ...(isNew ? { scale: [1, 1.15, 1] } : {}),
       }}
-      exit={notificationAnimations.badge.exit}
-      transition={notificationAnimations.spring}
+      exit={animations.badge.exit}
+      transition={animations.spring}
     >
-      <div className={`w-5 h-5 rounded-full ${visuals.solid} flex items-center justify-center text-white`}>
-        <AppGlyph appName={appName} visuals={visuals} size="sm" />
+      <div className="w-5 h-5 flex items-center justify-center text-white">
+        <NotificationIcon
+          icon={icon}
+          appName={appName}
+          visuals={visuals}
+          badgeClassName={`w-5 h-5 rounded-full ${visuals.solid}`}
+          initialClassName="text-[9px]"
+          imageClassName="w-3.5 h-3.5"
+        />
       </div>
       <div className="bg-red-500 rounded-full px-1.5 min-w-[20px] h-[20px] flex items-center justify-center">
         <span className="text-[11px] text-white font-medium">{count > 9 ? "9+" : count}</span>
@@ -239,48 +358,60 @@ interface NotificationToastProps {
   onDismiss: () => void;
   onActivate?: (id: number) => void;
   phase?: NotificationPhase;
+  reducedMotion?: boolean;
 }
 
-export function NotificationToast({
-  notification,
-  onDismiss,
-  onActivate,
-  phase = "incoming",
-}: NotificationToastProps) {
+export const NotificationToast = forwardRef<HTMLDivElement, NotificationToastProps>(function NotificationToast(
+  {
+    notification,
+    onDismiss,
+    onActivate,
+    phase = "incoming",
+    reducedMotion = false,
+  },
+  ref
+) {
+  const interactions = useMemo(() => createMicroInteractions(reducedMotion), [reducedMotion]);
   if (!notification || phase !== "incoming") return null;
 
-  const visuals = getAppVisuals(notification.appName);
+  const visuals = getAppVisuals(notification.appName, notification.aumid);
 
   return (
     <motion.div
+      ref={ref}
       key={`island-notif-${notification.id}`}
-      className="absolute inset-0 w-full h-full flex items-center gap-3 px-3.5 py-2.5 select-none cursor-pointer overflow-hidden rounded-[inherit]"
-      style={{ width: "100%", height: "100%" }}
+      className="absolute inset-0 w-full h-full flex items-center gap-3 px-3.5 py-2.5 select-none overflow-hidden rounded-[inherit]"
+      style={{
+        width: "100%",
+        height: "100%",
+      }}
       initial={{ opacity: 0, scale: 0.92, filter: "blur(6px)" }}
       animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
       exit={{ opacity: 0, scale: 0.9, filter: "blur(6px)" }}
       transition={{ type: "spring", stiffness: 420, damping: 30, mass: 0.7 }}
-      onClick={(e) => {
-        e.stopPropagation();
-        onActivate?.(notification.id);
-        onDismiss();
-      }}
-      role="button"
-      tabIndex={0}
-      aria-label={`Notification de ${notification.appName}: ${notification.title}. Cliquer pour ouvrir.`}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
+    >
+      {/* Full-area activate button. It is a sibling of the dismiss button
+          (not a parent), so interactive controls are never nested. Content
+          below is pointer-events-none so clicks fall through to it. */}
+      <button
+        type="button"
+        className="absolute inset-0 w-full h-full cursor-pointer rounded-[inherit] border-0 p-0"
+        style={{ background: getNotificationTint(visuals, true) }}
+        aria-label={`Notification de ${notification.appName}: ${notification.title}. Cliquer pour ouvrir.`}
+        onClick={(e) => {
           e.stopPropagation();
           onActivate?.(notification.id);
           onDismiss();
-        } else if (e.key === "Escape" || e.key === "Delete") {
-          e.preventDefault();
-          e.stopPropagation();
-          onDismiss();
-        }
-      }}
-    >
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" || e.key === "Delete") {
+            e.preventDefault();
+            e.stopPropagation();
+            onDismiss();
+          }
+        }}
+      />
+
       {/* Ambient radial glow from left icon */}
       <div
         className="absolute -left-6 top-1/2 -translate-y-1/2 w-28 h-28 rounded-full pointer-events-none"
@@ -291,19 +422,24 @@ export function NotificationToast({
 
       {/* App Icon Badge */}
       <motion.div
-        className={`relative w-10 h-10 rounded-[14px] bg-gradient-to-br ${visuals.gradient} flex items-center justify-center flex-shrink-0 text-white`}
-        style={{
-          border: `1px solid rgba(${visuals.rgb}, 0.35)`,
-        }}
+        className="relative w-10 h-10 flex items-center justify-center flex-shrink-0 text-white pointer-events-none"
         initial={{ scale: 0.6, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ type: "spring", stiffness: 500, damping: 26, delay: 0.04 }}
       >
-        <AppGlyph appName={notification.appName} visuals={visuals} size="md" />
+        <NotificationIcon
+          icon={notification.icon}
+          appName={notification.appName}
+          visuals={visuals}
+          badgeClassName={`w-10 h-10 rounded-[14px] bg-gradient-to-br ${visuals.gradient}`}
+          badgeStyle={{ border: `1px solid rgba(${visuals.rgb}, 0.35)` }}
+          initialClassName="text-[16px]"
+          imageClassName="w-8 h-8"
+        />
       </motion.div>
 
       {/* Notification Text */}
-      <div className="flex-1 min-w-0 flex flex-col justify-center">
+      <div className="relative flex-1 min-w-0 flex flex-col justify-center pointer-events-none pr-10">
         <div className="flex items-center gap-1.5">
           <span
             className="text-[11px] font-semibold tracking-tight truncate max-w-[140px]"
@@ -332,10 +468,10 @@ export function NotificationToast({
         )}
       </div>
 
-      {/* Dismiss (×) button */}
+      {/* Dismiss (×) button — sibling of the activate button, not nested. */}
       <motion.button
         type="button"
-        className="w-7 h-7 rounded-full bg-white/[0.07] hover:bg-white/[0.16] border border-white/[0.08] flex items-center justify-center text-white/50 hover:text-white transition-colors flex-shrink-0"
+        className="absolute right-3.5 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full bg-white/[0.07] hover:bg-white/[0.16] border border-white/[0.08] flex items-center justify-center text-white/50 hover:text-white transition-colors flex-shrink-0"
         aria-label="Ignorer la notification"
         onClick={(e) => {
           e.stopPropagation();
@@ -348,7 +484,7 @@ export function NotificationToast({
             onDismiss();
           }
         }}
-        {...microInteractions.icon}
+        {...interactions.icon}
       >
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
           <line x1="18" y1="6" x2="6" y2="18" />
@@ -364,29 +500,47 @@ export function NotificationToast({
           background: `linear-gradient(90deg, rgba(${visuals.rgb}, 0.75), rgba(${visuals.rgb}, 0.15))`,
         }}
         initial={{ scaleX: 1 }}
-        animate={prefersReducedMotion ? { scaleX: 1 } : { scaleX: 0 }}
-        transition={prefersReducedMotion ? { duration: 0 } : { duration: 3.5, ease: "linear" }}
+        animate={reducedMotion ? { scaleX: 1 } : { scaleX: 0 }}
+        transition={reducedMotion ? { duration: 0 } : { duration: 3.5, ease: "linear" }}
       />
     </motion.div>
   );
-}
+});
 
 // =============================================================================
 // Notification Card (iOS / macOS Frosted Glass Card for Expanded Tab)
 // =============================================================================
 
-interface NotificationCardProps {
-  notification: SystemNotification;
-  onDismiss: (id: number) => void | Promise<void>;
-  onActivate?: (id: number) => void;
+export type NotificationItem = Omit<SystemNotification, "appName"> & {
+  appName?: string;
+  app_name?: string;
+};
+
+function resolveNotificationAppName(notification: NotificationItem): string {
+  const raw = notification.appName || notification.app_name || "Application";
+  return raw.trim() || "Application";
 }
 
-export function NotificationCard({ notification, onDismiss, onActivate }: NotificationCardProps) {
+interface NotificationCardProps {
+  notification: NotificationItem;
+  onDismiss: (id: number) => void | Promise<void>;
+  onActivate?: (id: number) => void;
+  reducedMotion?: boolean;
+}
+
+export const NotificationCard = forwardRef<HTMLDivElement, NotificationCardProps>(function NotificationCard(
+  { notification, onDismiss, onActivate, reducedMotion = false },
+  ref
+) {
+  const appName = resolveNotificationAppName(notification);
+  const now = useClockTick();
   const formattedTime = useMemo(
-    () => formatRelativeTimeFr(notification.timestamp),
-    [notification.timestamp]
+    () => formatRelativeTimeFr(notification.timestamp, now),
+    [notification.timestamp, now]
   );
-  const visuals = useMemo(() => getAppVisuals(notification.appName), [notification.appName]);
+  const visuals = useMemo(() => getAppVisuals(appName, notification.aumid), [appName, notification.aumid]);
+  const durations = useMemo(() => getPillDurations(reducedMotion), [reducedMotion]);
+  const interactions = useMemo(() => createMicroInteractions(reducedMotion), [reducedMotion]);
 
   const handleActivate = useCallback(() => {
     onActivate?.(notification.id);
@@ -394,38 +548,53 @@ export function NotificationCard({ notification, onDismiss, onActivate }: Notifi
 
   return (
     <motion.div
+      ref={ref}
       layout
       initial={{ opacity: 0, y: 8, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.15 } }}
-      transition={{ duration: PILL_DURATION_FAST }}
-      className="relative flex-shrink-0 rounded-2xl bg-white/[0.05] hover:bg-white/[0.08] active:scale-[0.99] border border-white/[0.09] px-3 py-2.5 transition-all group cursor-pointer overflow-hidden select-none"
+      transition={{ duration: durations.fast }}
+      className="relative flex-shrink-0 rounded-2xl bg-white/[0.05] hover:bg-white/[0.08] active:scale-[0.99] border px-3 py-2.5 transition-all group overflow-hidden select-none"
       style={{
         ...gpuLayerHints.transformAndOpacity,
-      }}
-      onClick={handleActivate}
-      role="button"
-      tabIndex={0}
-      aria-label={`${notification.appName}: ${notification.title || "Notification"}. ${notification.body || ""}`}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          handleActivate();
-        } else if (e.key === "Delete" || e.key === "Escape") {
-          e.preventDefault();
-          void onDismiss(notification.id);
-        }
+        borderColor: `rgba(${visuals.rgb}, 0.24)`,
       }}
     >
+      <div
+        data-testid="notification-card-tint"
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none opacity-90 transition-opacity duration-200 group-hover:opacity-100"
+        style={{ background: getNotificationTint(visuals) }}
+      />
       <div className="relative flex items-start gap-2.5">
-        {/* App Icon */}
-        <div
-          className={`w-8 h-8 rounded-xl bg-gradient-to-br ${visuals.gradient} flex items-center justify-center flex-shrink-0 text-white mt-0.5`}
-          style={{
-            border: `1px solid rgba(${visuals.rgb}, 0.3)`,
+        {/* Activate button wraps the content; the dismiss button below is its
+            sibling, so interactive controls are never nested. */}
+        <button
+          type="button"
+          className="flex flex-1 min-w-0 items-start gap-2.5 text-left cursor-pointer border-0 bg-transparent p-0"
+          aria-label={`${appName}: ${notification.title || "Notification"}. ${notification.body || ""}`}
+          onClick={handleActivate}
+          onKeyDown={(e) => {
+            if (e.key === "Delete" || e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              void onDismiss(notification.id);
+            }
           }}
         >
-          <AppGlyph appName={notification.appName} visuals={visuals} size="sm" />
+        {/* App Icon */}
+        <div
+          className="w-8 h-8 flex items-center justify-center flex-shrink-0 text-white mt-0.5"
+        >
+          <NotificationIcon
+            icon={notification.icon}
+            appName={appName}
+            visuals={visuals}
+            badgeClassName={`w-8 h-8 rounded-xl bg-gradient-to-br ${visuals.gradient}`}
+            badgeStyle={{ border: `1px solid rgba(${visuals.rgb}, 0.3)` }}
+            initialClassName="text-[12px]"
+            imageClassName="w-6 h-6"
+          />
         </div>
 
         {/* Text body */}
@@ -434,9 +603,9 @@ export function NotificationCard({ notification, onDismiss, onActivate }: Notifi
             <span
               className="text-[11px] font-semibold tracking-tight truncate"
               style={{ color: visuals.hex }}
-              title={notification.appName}
+              title={appName}
             >
-              {notification.appName || "Application"}
+              {appName}
             </span>
             <span className="text-white/40 text-[10px] font-medium tabular-nums flex-shrink-0 group-hover:opacity-0 transition-opacity">
               {formattedTime}
@@ -460,6 +629,8 @@ export function NotificationCard({ notification, onDismiss, onActivate }: Notifi
           )}
         </div>
 
+        </button>
+
         {/* Hover dismiss button (top-right) */}
         <motion.button
           type="button"
@@ -477,7 +648,7 @@ export function NotificationCard({ notification, onDismiss, onActivate }: Notifi
               void onDismiss(notification.id);
             }
           }}
-          {...microInteractions.icon}
+          {...interactions.icon}
         >
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
             <line x1="18" y1="6" x2="6" y2="18" />
@@ -487,25 +658,57 @@ export function NotificationCard({ notification, onDismiss, onActivate }: Notifi
       </div>
     </motion.div>
   );
-}
+});
 
 // =============================================================================
 // Notifications List (Chronological iOS / macOS Notification Center)
 // =============================================================================
 
 interface NotificationsListProps {
-  notifications: SystemNotification[];
-  hasAccess: boolean;
-  onDismiss: (id: number) => void | Promise<void>;
+  notifications: NotificationItem[];
+  hasAccess?: boolean;
+  onDismiss?: (id: number) => void | Promise<void>;
   onActivate?: (id: number) => void;
+  reducedMotion?: boolean;
 }
 
 export function NotificationsList({
   notifications,
-  hasAccess,
-  onDismiss,
+  hasAccess = true,
+  onDismiss = () => {},
   onActivate,
+  reducedMotion = false,
 }: NotificationsListProps) {
+  const [selectedApp, setSelectedApp] = useState<string>("all");
+
+  const appCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const n of notifications) {
+      const app = resolveNotificationAppName(n);
+      counts.set(app, (counts.get(app) ?? 0) + 1);
+    }
+    return Array.from(counts.entries());
+  }, [notifications]);
+
+  useEffect(() => {
+    if (selectedApp !== "all") {
+      const hasRemaining = appCounts.some(([app, count]) => app === selectedApp && count > 0);
+      if (!hasRemaining) {
+        setSelectedApp("all");
+      }
+    }
+  }, [appCounts, selectedApp]);
+
+  const effectiveSelectedApp =
+    selectedApp !== "all" && appCounts.some(([app, count]) => app === selectedApp && count > 0)
+      ? selectedApp
+      : "all";
+
+  const filteredNotifications = useMemo(() => {
+    if (effectiveSelectedApp === "all") return notifications;
+    return notifications.filter((n) => resolveNotificationAppName(n) === effectiveSelectedApp);
+  }, [notifications, effectiveSelectedApp]);
+
   if (!hasAccess) {
     return (
       <div className="flex flex-col items-center justify-center py-8 px-4 text-center">
@@ -539,17 +742,63 @@ export function NotificationsList({
   }
 
   return (
-    <div className="flex flex-col gap-2 flex-1 min-h-0 overflow-y-auto pr-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-      <AnimatePresence mode="popLayout">
-        {notifications.map((notification) => (
-          <NotificationCard
-            key={notification.id}
-            notification={notification}
-            onDismiss={onDismiss}
-            onActivate={onActivate}
-          />
-        ))}
-      </AnimatePresence>
+    <div className="flex flex-col gap-2 flex-1 min-h-0 overflow-hidden">
+      {appCounts.length >= 2 && (
+        <div
+          data-testid="notif-filter-bar"
+          className="flex items-center gap-1 overflow-x-auto pb-0.5 flex-shrink-0 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <button
+            type="button"
+            data-testid="notif-filter-all"
+            aria-pressed={effectiveSelectedApp === "all"}
+            onClick={() => setSelectedApp("all")}
+            className={`px-2 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap transition-colors cursor-pointer border ${
+              effectiveSelectedApp === "all"
+                ? "bg-white/20 text-white border-white/25 font-semibold"
+                : "bg-white/[0.05] text-white/60 hover:text-white/85 border-white/[0.08]"
+            }`}
+          >
+            {`Toutes (${notifications.length})`}
+          </button>
+          {appCounts.map(([appName, count]) => {
+            const isActive = effectiveSelectedApp === appName;
+            return (
+              <button
+                key={appName}
+                type="button"
+                data-testid={`notif-filter-${appName}`}
+                aria-pressed={isActive}
+                onClick={() => setSelectedApp(appName)}
+                className={`px-2 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap transition-colors cursor-pointer border ${
+                  isActive
+                    ? "bg-white/20 text-white border-white/25 font-semibold"
+                    : "bg-white/[0.05] text-white/60 hover:text-white/85 border-white/[0.08]"
+                }`}
+              >
+                {`${appName} (${count})`}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-2 flex-1 min-h-0 overflow-y-auto pr-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <AnimatePresence mode="popLayout">
+          {filteredNotifications.map((notification) => (
+            <NotificationCard
+              key={notification.id}
+              notification={notification}
+              onDismiss={onDismiss}
+              onActivate={onActivate}
+              reducedMotion={reducedMotion}
+            />
+          ))}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }
+
+export const NotificationModule = NotificationsList;
+export default NotificationsList;

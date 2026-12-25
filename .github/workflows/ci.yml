@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend (Node 22)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck (src)
+        run: npm run typecheck
+
+      - name: Typecheck (tests)
+        run: npm run typecheck:tests
+
+      - name: Unit tests (Vitest, real source)
+        run: npm test
+
+      - name: Simulation / Oracles suite
+        run: npm run test:simulation
+
+      - name: Build
+        run: npm run build
+
+  rust:
+    name: Rust (cargo)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          # Keep in sync with rust-toolchain.toml so local and CI lints match.
+          toolchain: 1.99.1
+          components: rustfmt, clippy
+
+      - name: Setup Node.js for Tauri frontendDist
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build frontend required by Tauri
+        run: npm run build
+
+      - name: Create isolated APPDATA directory
+        shell: pwsh
+        run: |
+          # Isolate APPDATA inside the runner temp directory so Rust tests that
+          # persist settings (%APPDATA%\ObsidianIsland\settings.json) never touch
+          # the runner user profile or other steps.
+          $isolatedAppData = Join-Path $env:RUNNER_TEMP "appdata"
+          New-Item -ItemType Directory -Force -Path $isolatedAppData | Out-Null
+          "APPDATA=$isolatedAppData" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: cargo fmt --check
+        working-directory: src-tauri
+        run: cargo fmt --check
+
+      - name: cargo clippy
+        working-directory: src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: cargo test
+        working-directory: src-tauri
+        run: cargo test --locked -- --test-threads=1
