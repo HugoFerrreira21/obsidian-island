@@ -1,9 +1,10 @@
 import { forwardRef, type MutableRefObject, type Ref } from "react";
 import { motion } from "motion/react";
-import { MascotIsland } from "./MascotIsland";
+import { SpeciesEyes } from "../Pet/SpeciesEyes";
 import { MediaIndicator } from "./modules/MediaModule";
 import { useAudioLevel } from "../../hooks/useAudioLevel";
 import type { DownloadActivityItem, PrivacyActivityState } from "../../hooks/useLiveActivities";
+import type { PetSpeciesId } from "../../types/pet";
 
 export interface PillCollapsedProps {
   time?: string;
@@ -12,6 +13,13 @@ export interface PillCollapsedProps {
   isHovering?: boolean;
   isPeeking?: boolean;
   isSleeping?: boolean;
+  petSpecies?: PetSpeciesId;
+  petName?: string | null;
+  eyeGlance?: { x: number; y: number };
+  isPetOutside?: boolean;
+  isPetExploring?: boolean;
+  onEyesClick?: () => void;
+  onRecallPet?: () => void;
   /** Niveau audio imposé (tests/compat) — désactive l'abonnement interne s'il est fourni. */
   audioLevel?: number;
   /** Abonne ce composant aux events audio natifs pour ne pas re-rendre tout Pill. */
@@ -68,9 +76,16 @@ export const PillCollapsed = forwardRef<HTMLDivElement, PillCollapsedProps>(func
     isHovering = false,
     isPeeking = false,
     isSleeping = false,
+    petSpecies = "cat",
+    petName = null,
+    eyeGlance = { x: 0, y: 0 },
+    isPetOutside = false,
+    isPetExploring = false,
+    onEyesClick,
+    onRecallPet,
     audioLevel,
     audioLevelEnabled = false,
-    accentColor = "#5839F2",
+    accentColor = "#EC4899",
     hasMediaPlaying,
     isPlaying,
     showMediaInIdle,
@@ -203,29 +218,55 @@ export const PillCollapsed = forwardRef<HTMLDivElement, PillCollapsedProps>(func
             }
       }
     >
-      {/* Left slot: Mascot/Media + Privacy Mic/Cam badge */}
+      {/* Left slot: Always-visible clickable Animal Eyes + optional outside badge + Privacy */}
       <div className="flex items-center justify-start gap-1.5 min-w-[32px] h-full flex-shrink-0">
-        <div className="flex items-center justify-start min-w-[32px] h-full flex-shrink-0 gap-1.5">
-          {shouldShowMedia ? (
-            <>
-              <MediaIndicator isPlaying={true} color={accentColor} audioLevel={effectiveAudioLevel} />
-              {isHovering && mediaTitle && (
-                <span
-                  data-testid="collapsed-track-preview"
-                  className="max-w-[90px] truncate text-[10px] font-medium text-white/80"
-                >
-                  {mediaTitle}
-                </span>
-              )}
-            </>
-          ) : (
-            <MascotIsland
+        <div className="flex items-center justify-start min-w-[28px] h-full flex-shrink-0 gap-1">
+          <button
+            type="button"
+            data-testid="pill-pet-eyes-btn"
+            className="pointer-events-auto flex items-center justify-center px-1 py-0.5 rounded-full hover:bg-pink-500/12 active:scale-95 transition-all cursor-pointer"
+            title={
+              petName
+                ? `Ouvrir ${petName} (vue compagnon)`
+                : "Ouvrir ton compagnon Sakura"
+            }
+            aria-label={
+              petName
+                ? `Yeux de ${petName} — ouvrir la vue animal`
+                : "Ouvrir la vue animal"
+            }
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onEyesClick?.();
+            }}
+          >
+            <SpeciesEyes
+              species={petSpecies}
+              glance={eyeGlance}
               isHovering={isHovering}
               isSleeping={isSleeping}
+              isOutside={isPetOutside}
+              isExploring={isPetExploring}
               audioLevel={effectiveAudioLevel}
-              accentColor={accentColor}
               reducedMotion={reducedMotion}
             />
+          </button>
+
+          {isPetOutside && onRecallPet && (
+            <button
+              type="button"
+              data-testid="pill-quick-recall-btn"
+              className="pointer-events-auto px-1.5 h-[17px] rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[9px] font-bold text-emerald-700 cursor-pointer transition-colors"
+              title={isPetExploring ? "Rappeler immédiatement d'expédition" : "Remettre l'animal dans l'app"}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onRecallPet();
+              }}
+            >
+              {isPetExploring ? "↩" : "🏠"}
+            </button>
           )}
         </div>
 
@@ -234,7 +275,7 @@ export const PillCollapsed = forwardRef<HTMLDivElement, PillCollapsedProps>(func
             <button
               type="button"
               data-testid="live-privacy-badge"
-              className="pointer-events-auto flex items-center gap-1 px-1.5 h-[18px] rounded-full bg-white/10 hover:bg-white/20 border border-white/10 transition-colors cursor-pointer"
+              className="pointer-events-auto flex items-center gap-1 px-1.5 h-[18px] rounded-full bg-pink-500/10 hover:bg-pink-500/20 border border-pink-300/40 transition-colors cursor-pointer"
               title={privacyTitle}
               aria-label={privacyAriaLabel}
               onPointerDown={(e) => e.stopPropagation()}
@@ -249,7 +290,7 @@ export const PillCollapsed = forwardRef<HTMLDivElement, PillCollapsedProps>(func
             <div
               data-testid="live-privacy-badge"
               role="status"
-              className="pointer-events-auto flex items-center gap-1 px-1.5 h-[18px] rounded-full bg-white/10 border border-white/10"
+              className="pointer-events-auto flex items-center gap-1 px-1.5 h-[18px] rounded-full bg-pink-500/10 border border-pink-300/40"
               title={privacyTitle}
               aria-label={privacyAriaLabel}
             >
@@ -259,7 +300,7 @@ export const PillCollapsed = forwardRef<HTMLDivElement, PillCollapsedProps>(func
         )}
       </div>
 
-      {/* Center slot: Clean, crisp Apple Time */}
+      {/* Center slot: Clean Sakura Time */}
       <div className="flex items-center justify-center flex-1 h-full min-w-0">
         {showClock && (
           <div
@@ -267,7 +308,7 @@ export const PillCollapsed = forwardRef<HTMLDivElement, PillCollapsedProps>(func
             className="flex flex-col items-center justify-center min-w-0 leading-none"
           >
             <span
-              className="text-[13px] font-semibold tracking-[-0.02em] text-white/95 tabular-nums"
+              className="text-[13px] font-semibold tracking-[-0.02em] text-[#2A1823] tabular-nums"
               style={{ fontVariantNumeric: "tabular-nums" }}
             >
               {time}
@@ -275,7 +316,7 @@ export const PillCollapsed = forwardRef<HTMLDivElement, PillCollapsedProps>(func
             {date && (
               <span
                 data-testid="idle-clock-date"
-                className="mt-0.5 text-[8px] font-medium text-white/45 leading-none truncate max-w-[72px]"
+                className="mt-0.5 text-[8px] font-medium text-[#6B4A5F] leading-none truncate max-w-[72px]"
               >
                 {date}
               </span>
@@ -284,16 +325,30 @@ export const PillCollapsed = forwardRef<HTMLDivElement, PillCollapsedProps>(func
         )}
       </div>
 
-      {/* Right slot: Download progress badge + Notification badge or TrueDepth optical lens */}
+      {/* Right slot: Equalizer (when playing) + Download badge + Notification badge or Sakura blossom dot */}
       <div className="flex items-center justify-end gap-1.5 min-w-[32px] h-full flex-shrink-0">
+        {shouldShowMedia && (
+          <div className="flex items-center gap-1">
+            {isHovering && mediaTitle && (
+              <span
+                data-testid="collapsed-track-preview"
+                className="max-w-[78px] truncate text-[10px] font-medium text-[#5A354D]"
+              >
+                {mediaTitle}
+              </span>
+            )}
+            <MediaIndicator isPlaying={true} color={accentColor} audioLevel={effectiveAudioLevel} />
+          </div>
+        )}
+
         {activeDownload && (
           <button
             type="button"
             data-testid="live-download-badge"
             className={`pointer-events-auto flex items-center gap-1 px-1.5 h-[18px] rounded-full border text-[10px] font-semibold tabular-nums cursor-pointer transition-colors ${
               activeDownload.state === "completed"
-                ? "bg-emerald-500/20 border-emerald-400/35 text-emerald-300 hover:bg-emerald-500/30"
-                : "bg-sky-500/20 border-sky-400/30 text-sky-200 hover:bg-sky-500/30"
+                ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-700 hover:bg-emerald-500/25"
+                : "bg-sky-500/15 border-sky-500/35 text-sky-700 hover:bg-sky-500/25"
             }`}
             title={`${activeDownload.file_name} — Cliquer pour ouvrir`}
             aria-label={`Téléchargement : ${activeDownload.file_name}`}
@@ -304,38 +359,45 @@ export const PillCollapsed = forwardRef<HTMLDivElement, PillCollapsedProps>(func
             }}
           >
             {activeDownload.state !== "completed" && (
-              <span className="w-2.5 h-2.5 rounded-full border-[1.5px] border-sky-300 border-t-transparent animate-spin" />
+              <span className="w-2.5 h-2.5 rounded-full border-[1.5px] border-sky-500 border-t-transparent animate-spin" />
             )}
             <span>{formatDownloadSpeedCompact(activeDownload)}</span>
           </button>
         )}
 
-        <div className="flex items-center justify-end w-[32px] h-full flex-shrink-0">
-          {badgeText ? (
-            <span
-              data-testid="collapsed-notification-badge"
-              className="px-1.5 min-w-[16px] h-[15px] bg-white/20 rounded-full text-[10px] text-white font-semibold flex items-center justify-center tabular-nums"
-              aria-label={`${effectiveUnreadCount} notifications`}
-            >
-              {badgeText}
-            </span>
-          ) : (
-            <span
-              className="w-[10px] h-[10px] rounded-full relative flex items-center justify-center"
-              style={{
-                background: "radial-gradient(circle at 35% 35%, #1e2238 0%, #090a10 75%)",
-                boxShadow: "inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 0 4px rgba(0, 0, 0, 0.8)",
-              }}
-            >
+        {!shouldShowMedia && (
+          <div className="flex items-center justify-end w-[26px] h-full flex-shrink-0">
+            {badgeText ? (
               <span
-                className="w-[3.5px] h-[3.5px] rounded-full"
+                data-testid="collapsed-notification-badge"
+                className="px-1.5 min-w-[16px] h-[15px] bg-pink-500 rounded-full text-[10px] text-white font-semibold flex items-center justify-center tabular-nums shadow-sm"
+                aria-label={`${effectiveUnreadCount} notifications`}
+              >
+                {badgeText}
+              </span>
+            ) : (
+              <span
+                className="w-[9px] h-[9px] rounded-full relative flex items-center justify-center"
                 style={{
-                  background: "radial-gradient(circle at 30% 30%, rgba(129, 140, 248, 0.65) 0%, rgba(59, 130, 246, 0.15) 100%)",
+                  background: "radial-gradient(circle at 35% 35%, #F9A8D4 0%, #EC4899 80%)",
+                  boxShadow: "0 0 6px rgba(236, 72, 153, 0.45)",
                 }}
-              />
-            </span>
-          )}
-        </div>
+              >
+                <span className="w-[3px] h-[3px] rounded-full bg-white/90" />
+              </span>
+            )}
+          </div>
+        )}
+
+        {shouldShowMedia && badgeText && (
+          <span
+            data-testid="collapsed-notification-badge"
+            className="px-1.5 min-w-[16px] h-[15px] bg-pink-500 rounded-full text-[10px] text-white font-semibold flex items-center justify-center tabular-nums shadow-sm"
+            aria-label={`${effectiveUnreadCount} notifications`}
+          >
+            {badgeText}
+          </span>
+        )}
       </div>
     </motion.div>
   );

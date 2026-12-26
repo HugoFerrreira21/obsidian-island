@@ -213,6 +213,12 @@
           "markdownDescription": "Enables the check_notification_access command without any pre-configured scope."
         },
         {
+          "description": "Enables the close_pet_overlay command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-close-pet-overlay",
+          "markdownDescription": "Enables the close_pet_overlay command without any pre-configured scope."
+        },
+        {
           "description": "Enables the dismiss_notification command without any pre-configured scope.",
           "type": "string",
           "const": "allow-dismiss-notification",
@@ -243,10 +249,22 @@
           "markdownDescription": "Enables the get_current_media_update command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_desktop_topology command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-desktop-topology",
+          "markdownDescription": "Enables the get_desktop_topology command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_foreground_app command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-foreground-app",
           "markdownDescription": "Enables the get_foreground_app command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_fullscreen_monitors command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-fullscreen-monitors",
+          "markdownDescription": "Enables the get_fullscreen_monitors command without any pre-configured scope."
         },
         {
           "description": "Enables the get_live_activities_snapshot command without any pre-configured scope.",
@@ -271,6 +289,12 @@
           "type": "string",
           "const": "allow-get-media-timeline",
           "markdownDescription": "Enables the get_media_timeline command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_monitor_window_ledges command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-monitor-window-ledges",
+          "markdownDescription": "Enables the get_monitor_window_ledges command without any pre-configured scope."
         },
         {
           "description": "Enables the get_notifications command without any pre-configured scope.",
@@ -313,6 +337,12 @@
           "type": "string",
           "const": "allow-list-monitors",
           "markdownDescription": "Enables the list_monitors command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the load_pet_store command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-load-pet-store",
+          "markdownDescription": "Enables the load_pet_store command without any pre-configured scope."
         },
         {
           "description": "Enables the load_settings command without any pre-configured scope.",
@@ -363,10 +393,22 @@
           "markdownDescription": "Enables the media_toggle_shuffle command without any pre-configured scope."
         },
         {
+          "description": "Enables the move_pet_overlay_to_monitor command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-move-pet-overlay-to-monitor",
+          "markdownDescription": "Enables the move_pet_overlay_to_monitor command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_downloads_target command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-downloads-target",
           "markdownDescription": "Enables the open_downloads_target command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_pet_overlay command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-pet-overlay",
+          "markdownDescription": "Enables the open_pet_overlay command without any pre-configured scope."
         },
         {
           "description": "Enables the open_settings_window command without any pre-configured scope.",
@@ -405,6 +447,12 @@
           "markdownDescription": "Enables the resize_window command without any pre-configured scope."
         },
         {
+          "description": "Enables the save_pet_store command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-pet-store",
+          "markdownDescription": "Enables the save_pet_store command without any pre-configured scope."
+        },
+        {
           "description": "Enables the save_settings command without any pre-configured scope.",
           "type": "string",
           "const": "allow-save-settings",
@@ -429,10 +477,22 @@
           "markdownDescription": "Enables the set_click_through command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_eye_tracking_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-eye-tracking-enabled",
+          "markdownDescription": "Enables the set_eye_tracking_enabled command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_hit_test_shape command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-hit-test-shape",
           "markdownDescription": "Enables the set_hit_test_shape command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_pet_overlay_hit_rects command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-pet-overlay-hit-rects",
+          "markdownDescription": "Enables the set_pet_overlay_hit_rects command without any pre-configured scope."
         },
         {
           "description": "Enables the set_system_volume command without any pre-configured scope.",
@@ -567,6 +627,12 @@
           "markdownDescription": "Denies the check_notification_access command without any pre-configured scope."
         },
         {
+          "description": "Denies the close_pet_overlay command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-close-pet-overlay",
+          "markdownDescription": "Denies the close_pet_overlay command without any pre-configured scope."
+        },
+        {
           "description": "Denies the dismiss_notification command without any pre-configured scope.",
           "type": "string",
           "const": "deny-dismiss-notification",
@@ -597,10 +663,22 @@
           "markdownDescription": "Denies the get_current_media_update command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_desktop_topology command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-desktop-topology",
+          "markdownDescription": "Denies the get_desktop_topology command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_foreground_app command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-foreground-app",
           "markdownDescription": "Denies the get_foreground_app command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_fullscreen_monitors command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-fullscreen-monitors",
+          "markdownDescription": "Denies the get_fullscreen_monitors command without any pre-configured scope."
         },
         {
           "description": "Denies the get_live_activities_snapshot command without any pre-configured scope.",
@@ -625,6 +703,12 @@
           "type": "string",
           "const": "deny-get-media-timeline",
           "markdownDescription": "Denies the get_media_timeline command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_monitor_window_ledges command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-monitor-window-ledges",
+          "markdownDescription": "Denies the get_monitor_window_ledges command without any pre-configured scope."
         },
         {
           "description": "Denies the get_notifications command without any pre-configured scope.",
@@ -667,6 +751,12 @@
           "type": "string",
           "const": "deny-list-monitors",
           "markdownDescription": "Denies the list_monitors command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the load_pet_store command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-load-pet-store",
+          "markdownDescription": "Denies the load_pet_store command without any pre-configured scope."
         },
         {
           "description": "Denies the load_settings command without any pre-configured scope.",
@@ -717,10 +807,22 @@
           "markdownDescription": "Denies the media_toggle_shuffle command without any pre-configured scope."
         },
         {
+          "description": "Denies the move_pet_overlay_to_monitor command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-move-pet-overlay-to-monitor",
+          "markdownDescription": "Denies the move_pet_overlay_to_monitor command without any pre-configured scope."
+        },
+        {
           "description": "Denies the open_downloads_target command without any pre-configured scope.",
           "type": "string",
           "const": "deny-open-downloads-target",
           "markdownDescription": "Denies the open_downloads_target command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_pet_overlay command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-pet-overlay",
+          "markdownDescription": "Denies the open_pet_overlay command without any pre-configured scope."
         },
         {
           "description": "Denies the open_settings_window command without any pre-configured scope.",
@@ -759,6 +861,12 @@
           "markdownDescription": "Denies the resize_window command without any pre-configured scope."
         },
         {
+          "description": "Denies the save_pet_store command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-pet-store",
+          "markdownDescription": "Denies the save_pet_store command without any pre-configured scope."
+        },
+        {
           "description": "Denies the save_settings command without any pre-configured scope.",
           "type": "string",
           "const": "deny-save-settings",
@@ -783,10 +891,22 @@
           "markdownDescription": "Denies the set_click_through command without any pre-configured scope."
         },
         {
+          "description": "Denies the set_eye_tracking_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-eye-tracking-enabled",
+          "markdownDescription": "Denies the set_eye_tracking_enabled command without any pre-configured scope."
+        },
+        {
           "description": "Denies the set_hit_test_shape command without any pre-configured scope.",
           "type": "string",
           "const": "deny-set-hit-test-shape",
           "markdownDescription": "Denies the set_hit_test_shape command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_pet_overlay_hit_rects command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-pet-overlay-hit-rects",
+          "markdownDescription": "Denies the set_pet_overlay_hit_rects command without any pre-configured scope."
         },
         {
           "description": "Denies the set_system_volume command without any pre-configured scope.",

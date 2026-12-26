@@ -28,6 +28,8 @@ export interface BehaviorSettingsData {
   sound_on_morph: boolean;
   auto_peek: boolean;
   remove_notifications_from_windows: boolean;
+  pet_sound_enabled?: boolean;
+  pet_sound_volume?: number;
   fullscreen_always_hide_apps: string[];
   fullscreen_never_hide_apps: string[];
   media_source_mode: MediaSourceMode;
@@ -87,7 +89,7 @@ export const SETTINGS_DEFAULTS: AppSettings = {
   appearance: {
     mode: "notch",
     opacity: 94,
-    accent_color: "#EB0028",
+    accent_color: "#EC4899",
     use_album_accent: true,
     vinyl_cover: true,
   },
@@ -102,6 +104,8 @@ export const SETTINGS_DEFAULTS: AppSettings = {
     sound_on_morph: true,
     auto_peek: false,
     remove_notifications_from_windows: false,
+    pet_sound_enabled: true,
+    pet_sound_volume: 65,
     fullscreen_always_hide_apps: [],
     fullscreen_never_hide_apps: [],
     media_source_mode: "music_spotify",

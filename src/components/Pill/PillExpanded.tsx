@@ -79,6 +79,8 @@ export interface PillExpandedProps {
   restoreFocusRef?: RefObject<HTMLElement | null>;
   onDragStart?: (e: React.PointerEvent) => void;
   onOpenSettingsWindow?: () => void;
+  /** Compact left-side animal card displayed alongside Musique/Notifications. */
+  petSidebar?: ReactNode;
   /** Handlers de geste swipe à brancher sur la zone de contenu (data-swipe-zone). */
   swipeHandlers?: {
     onPointerDown: (e: React.PointerEvent) => void;
@@ -93,7 +95,7 @@ export function PillExpanded({
   onTabChange,
   onClose,
   mediaSession,
-  accentColor = "#5839F2",
+  accentColor = "#EC4899",
   thumbnail = null,
   notifications,
   hasNotificationAccess,
@@ -107,6 +109,7 @@ export function PillExpanded({
   restoreFocusRef,
   onDragStart,
   onOpenSettingsWindow,
+  petSidebar,
   swipeHandlers,
 }: PillExpandedProps) {
   const expandedContentRef = useRef<HTMLDivElement>(null);
@@ -213,9 +216,9 @@ export function PillExpanded({
     <motion.div
       ref={expandedContentRef}
       key="expanded-pill-content"
-      className={`absolute inset-0 flex flex-col px-3.5 pt-2 pb-2 ${isPresent ? "" : "pointer-events-none"}`}
+      className={`sakura-light-panel absolute inset-0 flex flex-row gap-2.5 px-3 pt-2 pb-2 ${isPresent ? "" : "pointer-events-none"}`}
       role="region"
-      aria-label="Obsidian Island expanded content"
+      aria-label="Sakura Island expanded content"
       onClick={(e) => {
         if (isPresent) e.stopPropagation();
       }}
@@ -262,16 +265,21 @@ export function PillExpanded({
             }
       }
     >
-      {/* Sleek Obsidian Island Top Drag Handle */}
+      {/* Optional Left Companion Mini-Window ("fenêtre animal à gauche petit") */}
+      {petSidebar}
+
+      {/* Right App Column: Drag Handle + Tabs + Media/Notifications */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
+      {/* Sleek Sakura Island Top Drag Handle */}
       <div
         className="group w-full flex items-center justify-center -mt-1 pt-1 pb-1.5 cursor-default select-none"
         onPointerDown={onDragStart}
         title="Glisser pour déplacer l'encoche de gauche à droite"
       >
-        <div className="w-10 h-1 rounded-full bg-white/20 group-hover:bg-white/40 transition-colors" />
+        <div className="w-10 h-1 rounded-full bg-pink-300/70 group-hover:bg-pink-400 transition-colors" />
       </div>
 
-      {/* Sleek Obsidian Island Top Bar */}
+      {/* Sleek Sakura Island Top Bar */}
       <div
         className="flex items-center justify-between gap-1.5 mb-2 flex-shrink-0 w-full min-w-0"
         onPointerDown={(e) => {
@@ -281,11 +289,7 @@ export function PillExpanded({
         }}
       >
         <div
-          className="inline-flex items-center p-0.5 rounded-full flex-shrink-0"
-          style={{
-            backgroundColor: "rgba(255, 255, 255, 0.06)",
-            border: "1px solid rgba(255, 255, 255, 0.08)",
-          }}
+          className="inline-flex items-center p-0.5 rounded-full flex-shrink-0 bg-pink-100/80 border border-pink-200/80"
           role="tablist"
           aria-label="Modules de l'Island"
         >
@@ -469,6 +473,7 @@ export function PillExpanded({
             </motion.div>
           )}
         </AnimatePresence>
+      </div>
       </div>
     </motion.div>
   );

@@ -14,14 +14,14 @@ export type UpdateSettingsFn = (
 ) => Promise<void>;
 
 export const ACCENT_SWATCHES = [
-  { label: "Bleu", value: "#3B82F6" },
-  { label: "Violet", value: "#8B5CF6" },
-  { label: "Émeraude", value: "#10B981" },
-  { label: "Ambre", value: "#F59E0B" },
-  { label: "Carmin", value: "#EB0028" },
+  { label: "Sakura", value: "#EC4899" },
+  { label: "Pétale", value: "#F472B6" },
+  { label: "Lilas", value: "#A855F7" },
+  { label: "Ciel", value: "#38BDF8" },
+  { label: "Pêche", value: "#FB7185" },
 ] as const;
 
-export function sanitizeHexColor(hex: string, fallback = "#EB0028"): string {
+export function sanitizeHexColor(hex: string, fallback = "#EC4899"): string {
   const trimmed = hex.trim();
   const withHash = trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
   return /^#[0-9A-Fa-f]{6}$/.test(withHash) ? withHash.toUpperCase() : fallback;

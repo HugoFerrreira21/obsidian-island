@@ -25,6 +25,7 @@ mod drag;
 mod geometry;
 mod hit_test;
 mod monitor;
+mod pet_overlay;
 mod state;
 #[cfg(target_os = "windows")]
 mod win32_subclass;
@@ -34,6 +35,7 @@ pub use drag::*;
 pub use geometry::*;
 pub use hit_test::*;
 pub use monitor::*;
+pub use pet_overlay::*;
 pub use state::*;
 #[cfg(target_os = "windows")]
 pub use win32_subclass::*;

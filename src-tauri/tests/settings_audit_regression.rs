@@ -70,7 +70,7 @@ impl IsolatedAppData {
     }
 
     fn settings_file(&self) -> PathBuf {
-        self.dir.join("ObsidianIsland").join("settings.json")
+        self.dir.join("SakuraIsland").join("settings.json")
     }
 
     fn read_settings_bytes(&self) -> Vec<u8> {
@@ -401,7 +401,7 @@ fn settings_temp_file_path_is_process_unique_and_stays_sibling() {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let target = std::env::temp_dir()
-        .join("ObsidianIsland")
+        .join("SakuraIsland")
         .join("settings.json");
     let first = temp_settings_path(&target);
     let second = temp_settings_path(&target);

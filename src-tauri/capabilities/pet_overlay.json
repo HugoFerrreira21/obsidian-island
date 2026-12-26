@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "pet_overlay",
+  "description": "Minimal capabilities for the Sakura Island multi-monitor desktop pet overlay window",
+  "windows": ["pet_overlay"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:event:allow-emit",
+    "allow-load-pet-store",
+    "allow-save-pet-store",
+    "allow-load-settings",
+    "allow-close-pet-overlay",
+    "allow-move-pet-overlay-to-monitor",
+    "allow-set-pet-overlay-hit-rects",
+    "allow-get-desktop-topology",
+    "allow-get-monitor-window-ledges",
+    "allow-get-fullscreen-monitors",
+    "allow-log-frontend-error"
+  ]
+}

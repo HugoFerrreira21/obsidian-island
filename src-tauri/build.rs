@@ -21,6 +21,17 @@ const APP_COMMANDS: &[&str] = &[
     "load_settings",
     "save_settings",
     "patch_settings",
+    // Sakura Tamagotchi pets store, global eye cursor tracking and multi-monitor desktop overlay.
+    "load_pet_store",
+    "save_pet_store",
+    "open_pet_overlay",
+    "close_pet_overlay",
+    "move_pet_overlay_to_monitor",
+    "set_pet_overlay_hit_rects",
+    "set_eye_tracking_enabled",
+    "get_desktop_topology",
+    "get_monitor_window_ledges",
+    "get_fullscreen_monitors",
     // Media session and transport.
     "get_media_session",
     "media_play_pause",

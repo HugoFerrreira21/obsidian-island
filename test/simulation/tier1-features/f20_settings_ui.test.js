@@ -15,7 +15,7 @@ describe("Feature 20: Settings UI Panel", () => {
     const settings = await ipc.invoke("load_settings");
     expect(settings.appearance.mode).toBe("notch");
     expect(settings.appearance.opacity).toBe(94);
-    expect(settings.appearance.accent_color).toBe("#EB0028");
+    expect(settings.appearance.accent_color).toBe("#EC4899");
   });
 
   it("T1-F20-02: Mode toggle switches between notch and pill", async () => {

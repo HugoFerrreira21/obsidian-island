@@ -154,6 +154,8 @@ export const pillDimensions = {
   volumeHud: { width: 240, height: 38, borderRadius: 19 },
   bluetoothToast: { width: 310, height: 68, borderRadius: 24 },
   expanded: { width: 388, height: 236, borderRadius: 28 },
+  expandedSplit: { width: 544, height: 244, borderRadius: 28 },
+  expandedPet: { width: 468, height: 356, borderRadius: 28 },
 } as const;
 
 // Canonical target-style calculation lives in hooks/useWindowSync.ts.

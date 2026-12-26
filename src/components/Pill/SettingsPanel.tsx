@@ -14,6 +14,7 @@ import { SpotifySettingsCard } from "./settings/SpotifySettingsCard";
 import { FullscreenRulesEditor } from "./settings/FullscreenRulesEditor";
 import { LiveActivitiesSection } from "./settings/LiveActivitiesSection";
 import { ResetSettingsButton } from "./settings/ResetSettingsButton";
+import { playPetInteractionSound } from "../../lib/pet/petSound";
 
 export type { SettingsCategory } from "./settings/settingsFormat";
 export { ACCENT_SWATCHES, sanitizeHexColor, sanitizeOpacity } from "./settings/settingsFormat";
@@ -78,6 +79,11 @@ export function SettingsPanel({
     settings.behavior?.remove_notifications_from_windows
   );
   const isSoundOn = settings.behavior?.sound_on_morph ?? true;
+  const petSoundEnabled = settings.behavior?.pet_sound_enabled !== false;
+  const petSoundVolume = Math.max(
+    0,
+    Math.min(100, Math.round(settings.behavior?.pet_sound_volume ?? 65))
+  );
   const autoPeekEnabled = Boolean(settings.behavior?.auto_peek);
   const pauseOtherSessions = Boolean(settings.behavior?.pause_other_sessions);
   const reducedMotionOverride = settings.motion?.reduced_motion_override ?? "system";
@@ -684,6 +690,105 @@ export function SettingsPanel({
       {/* Group 2b: Live Activities */}
       {showLiveActivities && (
         <LiveActivitiesSection settings={settings} updateSettings={updateSettings} />
+      )}
+
+      {/* Group 2c: Bruitages du compagnon Sakura */}
+      {showSystem && (
+        <div
+          data-testid="pet-sound-settings-card"
+          className="rounded-xl bg-white/[0.04] border border-white/[0.08] p-2.5 flex flex-col gap-2.5"
+        >
+          <span className="text-[10px] font-semibold tracking-wider text-white/40 uppercase select-none">
+            Bruitages du compagnon Sakura
+          </span>
+
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[12px] font-medium text-white/85">
+                Bruitages des animaux
+              </div>
+              <div className="text-[10px] text-white/45">
+                Cris par espèce (♂/♀), caresses, repas, sauts et trésors
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={petSoundEnabled}
+              data-testid="pet-sound-enabled-toggle"
+              onClick={() => {
+                void updateSettings({
+                  behavior: {
+                    ...settings.behavior,
+                    pet_sound_enabled: !petSoundEnabled,
+                  },
+                });
+              }}
+              className={`relative w-8 h-[18px] rounded-full transition-colors cursor-pointer ${
+                petSoundEnabled ? "bg-indigo-500" : "bg-white/15"
+              }`}
+            >
+              <span
+                className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white transition-transform ${
+                  petSoundEnabled ? "translate-x-[14px]" : "translate-x-0"
+                }`}
+              />
+            </button>
+          </div>
+
+          {petSoundEnabled && (
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="pet-sound-volume-slider"
+                  className="text-[12px] font-medium text-white/85"
+                >
+                  Volume des bruitages
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-mono text-white/60 tabular-nums">
+                    {petSoundVolume}%
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="pet-sound-preview-btn"
+                    onClick={() =>
+                      playPetInteractionSound("item_found", {
+                        enabled: true,
+                        volume: petSoundVolume,
+                      })
+                    }
+                    className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/[0.12] border border-white/[0.14] text-white/85 cursor-pointer"
+                  >
+                    Tester
+                  </button>
+                </div>
+              </div>
+              <input
+                id="pet-sound-volume-slider"
+                data-testid="pet-sound-volume-slider"
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value={petSoundVolume}
+                onChange={(e) => {
+                  const val = Math.max(0, Math.min(100, Math.round(Number(e.target.value))));
+                  void updateSettings(
+                    {
+                      behavior: {
+                        ...settings.behavior,
+                        pet_sound_volume: val,
+                      },
+                    },
+                    120
+                  );
+                }}
+                className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-pink-500"
+              />
+            </div>
+          )}
+        </div>
       )}
 
       {/* Group 3: Réinitialisation */}

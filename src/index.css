@@ -8,13 +8,20 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  --obsidian-surface-primary: rgba(10, 10, 16, 0.60);
-  --obsidian-surface-secondary: rgba(255, 255, 255, 0.05);
-  --obsidian-border: rgba(255, 255, 255, 0.10);
-  --obsidian-text: #ffffff;
-  --obsidian-text-muted: rgba(255, 255, 255, 0.65);
-  --obsidian-accent: #5839F2;
-  --obsidian-shadow: none;
+  --obsidian-surface-primary: rgba(255, 250, 253, 0.92);
+  --obsidian-surface-secondary: rgba(244, 114, 182, 0.09);
+  --obsidian-border: rgba(236, 72, 153, 0.22);
+  --obsidian-text: #2A1823;
+  --obsidian-text-muted: rgba(74, 42, 62, 0.68);
+  --obsidian-accent: #EC4899;
+  --obsidian-shadow: 0 8px 24px rgba(236, 72, 153, 0.12);
+  --sakura-surface: rgba(255, 250, 253, 0.94);
+  --sakura-surface-soft: rgba(253, 242, 248, 0.85);
+  --sakura-border: rgba(244, 114, 182, 0.26);
+  --sakura-ink: #2A1823;
+  --sakura-ink-muted: rgba(74, 42, 62, 0.66);
+  --sakura-pink: #EC4899;
+  --sakura-blush: #F472B6;
 }
 
 * {
@@ -131,8 +138,120 @@ body {
 
 /* Focus visible for keyboard navigation */
 *:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.8);
+  outline: 2px solid rgba(236, 72, 153, 0.78);
   outline-offset: 2px;
+}
+
+/* =============================================================================
+   Sakura Island Light Frosted Theme Adapter for Legacy Dark-Glass Modules
+   Ensures crisp dark-plum ink and rose-tinted surfaces on white frosted glass
+   for Media, Notifications, and Settings sub-sections without breaking layout.
+   ============================================================================= */
+.sakura-light-panel {
+  color: #2A1823;
+}
+
+.sakura-light-panel .text-white,
+.sakura-light-panel .text-white\/95,
+.sakura-light-panel .text-white\/90,
+.sakura-light-panel .text-white\/85,
+.sakura-light-panel .text-white\/80 {
+  color: #2A1823 !important;
+}
+
+.sakura-light-panel .text-white\/75,
+.sakura-light-panel .text-white\/70,
+.sakura-light-panel .text-white\/65,
+.sakura-light-panel .text-white\/60 {
+  color: rgba(58, 33, 49, 0.82) !important;
+}
+
+.sakura-light-panel .text-white\/55,
+.sakura-light-panel .text-white\/50,
+.sakura-light-panel .text-white\/45,
+.sakura-light-panel .text-white\/40,
+.sakura-light-panel .text-white\/35,
+.sakura-light-panel .text-white\/30,
+.sakura-light-panel .text-white\/25 {
+  color: rgba(94, 58, 80, 0.65) !important;
+}
+
+.sakura-light-panel .bg-white\/\[0\.02\],
+.sakura-light-panel .bg-white\/\[0\.03\],
+.sakura-light-panel .bg-white\/\[0\.04\],
+.sakura-light-panel .bg-white\/\[0\.05\],
+.sakura-light-panel .bg-white\/\[0\.06\],
+.sakura-light-panel .bg-white\/\[0\.07\],
+.sakura-light-panel .bg-white\/\[0\.08\],
+.sakura-light-panel .bg-white\/\[0\.09\],
+.sakura-light-panel .bg-white\/10 {
+  background-color: rgba(244, 114, 182, 0.08) !important;
+}
+
+.sakura-light-panel .bg-white\/\[0\.12\],
+.sakura-light-panel .bg-white\/\[0\.14\],
+.sakura-light-panel .bg-white\/15,
+.sakura-light-panel .bg-white\/20 {
+  background-color: rgba(236, 72, 153, 0.14) !important;
+}
+
+.sakura-light-panel .bg-white\/85,
+.sakura-light-panel .bg-white\/90 {
+  background-color: #EC4899 !important;
+}
+
+.sakura-light-panel .bg-white {
+  background-color: #EC4899 !important;
+  color: #ffffff !important;
+}
+
+.sakura-light-panel .bg-white.text-\[\#0a0a0e\] {
+  color: #ffffff !important;
+}
+
+.sakura-light-panel .border-white\/\[0\.06\],
+.sakura-light-panel .border-white\/\[0\.08\],
+.sakura-light-panel .border-white\/\[0\.09\],
+.sakura-light-panel .border-white\/\[0\.1\],
+.sakura-light-panel .border-white\/\[0\.10\],
+.sakura-light-panel .border-white\/\[0\.11\],
+.sakura-light-panel .border-white\/\[0\.12\],
+.sakura-light-panel .border-white\/\[0\.14\],
+.sakura-light-panel .border-white\/\[0\.15\],
+.sakura-light-panel .border-white\/\[0\.16\],
+.sakura-light-panel .border-white\/10,
+.sakura-light-panel .border-white\/15,
+.sakura-light-panel .border-white\/20 {
+  border-color: rgba(236, 72, 153, 0.20) !important;
+}
+
+.sakura-light-panel .bg-indigo-500 {
+  background-color: #EC4899 !important;
+}
+
+.sakura-light-panel .text-indigo-300 {
+  color: #BE185D !important;
+}
+
+.sakura-light-panel .bg-black\/85,
+.sakura-light-panel .bg-\[\#0a0a0e\],
+.sakura-light-panel .bg-\[\#0d0d14\] {
+  background-color: rgba(255, 250, 253, 0.96) !important;
+}
+
+.sakura-light-panel [data-testid="notification-app-initial"] {
+  color: #ffffff !important;
+}
+
+.sakura-light-panel input,
+.sakura-light-panel select,
+.sakura-light-panel textarea {
+  color: #2A1823;
+}
+
+.sakura-light-panel option {
+  background-color: #FFF5F9;
+  color: #2A1823;
 }
 
 /* Skip to main content link for keyboard users */

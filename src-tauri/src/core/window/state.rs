@@ -142,7 +142,7 @@ pub fn apply_hardware_blur(window: &tauri::WebviewWindow, mode: &str) -> Result<
     let vibrancy_res = match mode {
         "Mica" => {
             let _ = window_vibrancy::clear_acrylic(window);
-            window_vibrancy::apply_mica(window, Some(true))
+            window_vibrancy::apply_mica(window, Some(false))
         }
         "None" => {
             let _ = window_vibrancy::clear_acrylic(window);
@@ -153,7 +153,7 @@ pub fn apply_hardware_blur(window: &tauri::WebviewWindow, mode: &str) -> Result<
         // "Acrylic" is the only remaining sanitized mode here.
         _ => {
             let _ = window_vibrancy::clear_mica(window);
-            window_vibrancy::apply_acrylic(window, Some((10, 10, 16, 125)))
+            window_vibrancy::apply_acrylic(window, Some((255, 245, 250, 185)))
         }
     };
 

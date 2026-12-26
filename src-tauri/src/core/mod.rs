@@ -1,10 +1,12 @@
 pub mod fullscreen;
 pub mod paths;
+pub mod pets;
 pub mod settings;
 pub mod window;
 
 pub use fullscreen::*;
 pub use paths::*;
+pub use pets::*;
 pub use settings::*;
 pub use window::*;
 

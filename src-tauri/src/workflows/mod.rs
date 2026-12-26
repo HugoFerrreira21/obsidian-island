@@ -8,6 +8,8 @@ pub enum WorkflowActionId {
     OpenMediaTab,
     OpenNotificationsTab,
     OpenSettingsTab,
+    OpenPetTab,
+    ToggleDesktopPet,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

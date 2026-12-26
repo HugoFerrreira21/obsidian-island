@@ -70,6 +70,26 @@ export function getPillTargetStyle(
   }
 
   if (state === "expanded") {
+    if (options.activeTab === "pet_split") {
+      const d = PILL_BASE_DIMENSIONS.expandedSplit;
+      return {
+        width: options.customWidth ?? d.width,
+        height: options.customHeight ?? d.height,
+        borderRadius: d.borderRadius,
+        blur: 20,
+        shadow: 0,
+      };
+    }
+    if (options.activeTab === "pet_full") {
+      const d = PILL_BASE_DIMENSIONS.expandedPet;
+      return {
+        width: options.customWidth ?? d.width,
+        height: options.customHeight ?? d.height,
+        borderRadius: d.borderRadius,
+        blur: 20,
+        shadow: 0,
+      };
+    }
     if (options.activeTab === "media_tall") {
       return { width: 420, height: 280, borderRadius: 28, blur: 20, shadow: 0 };
     }

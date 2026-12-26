@@ -6,6 +6,8 @@ import { useMediaSession } from "../../hooks/useMediaSession";
 import { usePauseOtherSessions } from "../../hooks/usePauseOtherSessions";
 import { useNotifications } from "../../hooks/useNotifications";
 import { useSettings } from "../../hooks/useSettings";
+import { usePetStore } from "../../hooks/usePetStore";
+import { useGlobalCursorGlance } from "../../hooks/useGlobalCursorGlance";
 import { useScreenReader, ScreenReaderLiveRegions } from "../../hooks/useScreenReader";
 import { useDesktopGestures } from "../../hooks/useDesktopGestures";
 import { useWorkflowEvents } from "../../hooks/useWorkflowEvents";
@@ -14,6 +16,12 @@ import { useLiveActivities } from "../../hooks/useLiveActivities";
 import { hexToRgba } from "../../lib/albumAmbilight";
 import { platformApi } from "../../lib/platform";
 import { playMorphSound } from "../../lib/sound";
+import {
+  playPetInteractionSound,
+  playSpeciesVoice,
+  type PetSoundOptions,
+} from "../../lib/pet/petSound";
+import { pickExpeditionItem } from "../../lib/pet/inventory";
 import { isTauriAvailable, tauriInvoke } from "../../lib/tauri";
 import { createPillThemeTokens, resolveReducedMotion } from "./themeTokens";
 import { springConfig } from "./animations";
@@ -22,12 +30,21 @@ import { VolumeHudToast } from "./modules/VolumeHudToast";
 import { BluetoothToast } from "./modules/BluetoothToast";
 import { PillCollapsed } from "./PillCollapsed";
 import { PillExpanded, type ExpandedTab } from "./PillExpanded";
+import { PetMiniCard } from "../Pet/PetMiniCard";
+import { PetStudioView } from "../Pet/PetStudioView";
 import { useWindowSync, type HitTestShape } from "./hooks/useWindowSync";
 import { clampHorizontalOffset, computeMaxHorizontalOffset } from "../../utils/geometry";
 import { createSerialTaskQueue } from "../../utils/serialTaskQueue";
 import { formatClockDate, formatClockTime, formatShortClockDate } from "../../utils/clock";
+import type {
+  DesktopPetCommand,
+  DesktopPetRuntimeState,
+  InventoryItem,
+  PetMood,
+} from "../../types/pet";
 
 export type { HitTestShape };
+export type ExpandedViewMode = "app_with_pet_sidebar" | "pet_only";
 const EXP_TABS: ExpandedTab[] = ["media", "notifications"];
 const AUTO_PEEK_DELAY_MS = 2500;
 const MASCOT_NAP_DELAY_MS = 180_000;
@@ -38,6 +55,26 @@ export function Pill() {
   const mediaSession = useMediaSession(5000);
   const { notifications, hasAccess, latestNotification, notificationPhase, dismissNotification, clearLatest, clearHistory } = useNotifications();
   const { settings: appSettings, isLoaded: isSettingsLoaded, updateSettings } = useSettings();
+  const petStore = usePetStore();
+  const [expandedViewMode, setExpandedViewMode] = useState<ExpandedViewMode>("app_with_pet_sidebar");
+  const [miniPetMood, setMiniPetMood] = useState<PetMood>("idle");
+  const [desktopState, setDesktopState] = useState<DesktopPetRuntimeState>({
+    isOutside: false,
+    monitorIndex: 0,
+    expedition: null,
+    lastFoundItemName: null,
+  });
+  const browserExpeditionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onboardedOnceRef = useRef(false);
+
+  const petSoundOptions: PetSoundOptions = useMemo(
+    () => ({
+      enabled: appSettings.behavior?.pet_sound_enabled !== false,
+      volume: appSettings.behavior?.pet_sound_volume ?? 65,
+    }),
+    [appSettings.behavior?.pet_sound_enabled, appSettings.behavior?.pet_sound_volume]
+  );
+
   usePauseOtherSessions(
     isSettingsLoaded && appSettings.behavior.pause_other_sessions,
     mediaSession.media,
@@ -52,7 +89,7 @@ export function Pill() {
   const effectiveAccent =
     useAlbumAccent && albumAccent
       ? albumAccent
-      : appSettings.appearance.accent_color || "#5839F2";
+      : appSettings.appearance.accent_color || "#EC4899";
   const themeTokens = useMemo(() => createPillThemeTokens({ opacity: appSettings.appearance.opacity ?? 94, accentColor: effectiveAccent }), [appSettings.appearance.opacity, effectiveAccent]);
   const [bootPhase, setBootPhase] = useState<"dot" | "morph" | "complete">("dot"), [activeTab, setActiveTab] = useState<ExpandedTab>("media");
   const clockFormat = appSettings.layout.idle_indicators.clock_format === "12h" ? "12h" : "24h";
@@ -232,8 +269,175 @@ export function Pill() {
   const clampedYOffset = Math.max(0, Math.min(40, Math.round(rawYOffset)));
   const pillTopOffset = (isNotch ? 0 : 8) + clampedYOffset;
 
+  const eyeTrackingActive = !isBooting && !shouldShowFullscreenPeek && !isPeekRetracted;
+  const cursorGlance = useGlobalCursorGlance(eyeTrackingActive);
+
+  // First-launch onboarding: open adoption screen once when no pet exists yet
+  // (never interrupting a fullscreen game/video).
+  useEffect(() => {
+    if (isBooting || isFullscreenPeek || !petStore.needsOnboarding || onboardedOnceRef.current) {
+      return;
+    }
+    onboardedOnceRef.current = true;
+    setExpandedViewMode("pet_only");
+    expandPill();
+  }, [expandPill, isBooting, isFullscreenPeek, petStore.needsOnboarding]);
+
+  // Listen to desktop overlay state updates from `pet_overlay` window
+  useEffect(() => {
+    if (!isTauriAvailable()) return;
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    listen<DesktopPetRuntimeState>("sakura://desktop_pet_state", (event) => {
+      if (cancelled || !event.payload) return;
+      setDesktopState(event.payload);
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (browserExpeditionTimerRef.current) {
+        clearTimeout(browserExpeditionTimerRef.current);
+      }
+    };
+  }, []);
+
+  const sendDesktopPetCommand = useCallback((cmd: DesktopPetCommand) => {
+    if (isTauriAvailable()) {
+      void emit("sakura://pet_command", cmd).catch(() => {});
+    }
+  }, []);
+
+  const handleToggleDesktopMode = useCallback(() => {
+    if (!petStore.activePet) {
+      setExpandedViewMode("pet_only");
+      expandPill();
+      return;
+    }
+    if (desktopState.isOutside) {
+      if (browserExpeditionTimerRef.current) {
+        clearTimeout(browserExpeditionTimerRef.current);
+        browserExpeditionTimerRef.current = null;
+      }
+      playPetInteractionSound("return_app", petSoundOptions);
+      sendDesktopPetCommand({ type: "recall_to_app" });
+      if (isTauriAvailable()) {
+        void tauriInvoke("close_pet_overlay").catch(() => {});
+      }
+      setDesktopState((prev) => ({
+        ...prev,
+        isOutside: false,
+        expedition: null,
+      }));
+    } else {
+      playPetInteractionSound("enter_desktop", petSoundOptions);
+      playSpeciesVoice(petStore.activePet.species, petStore.activePet.gender, petSoundOptions);
+      if (isTauriAvailable()) {
+        void tauriInvoke("open_pet_overlay").catch(() => {});
+      }
+      setDesktopState((prev) => ({
+        ...prev,
+        isOutside: true,
+        expedition: null,
+      }));
+    }
+  }, [desktopState.isOutside, expandPill, petSoundOptions, petStore.activePet, sendDesktopPetCommand]);
+
+  const handleStartExpedition = useCallback(() => {
+    const pet = petStore.activePet;
+    if (!pet) return;
+    if (isTauriAvailable()) {
+      if (!desktopState.isOutside) {
+        void tauriInvoke("open_pet_overlay").catch(() => {});
+        setDesktopState((prev) => ({ ...prev, isOutside: true }));
+      }
+      setTimeout(() => {
+        sendDesktopPetCommand({ type: "start_expedition" });
+      }, desktopState.isOutside ? 0 : 280);
+      return;
+    }
+    // Browser/test fallback short expedition (8-12s, cancelable anytime)
+    const now = Date.now();
+    const durationMs = 9500;
+    setDesktopState((prev) => ({
+      ...prev,
+      expedition: {
+        active: true,
+        startedAtMs: now,
+        endsAtMs: now + durationMs,
+        edge: "right",
+      },
+    }));
+    if (browserExpeditionTimerRef.current) clearTimeout(browserExpeditionTimerRef.current);
+    browserExpeditionTimerRef.current = setTimeout(() => {
+      browserExpeditionTimerRef.current = null;
+      const loot = pickExpeditionItem(pet.species);
+      if (loot) {
+        void petStore.addExpeditionLoot(loot);
+        playPetInteractionSound("item_found", petSoundOptions);
+      }
+      setDesktopState((prev) => ({
+        ...prev,
+        expedition: null,
+        lastFoundItemName: loot?.name ?? null,
+      }));
+    }, durationMs);
+  }, [desktopState.isOutside, petSoundOptions, petStore, sendDesktopPetCommand]);
+
+  const handleCancelExpedition = useCallback(() => {
+    if (browserExpeditionTimerRef.current) {
+      clearTimeout(browserExpeditionTimerRef.current);
+      browserExpeditionTimerRef.current = null;
+    }
+    sendDesktopPetCommand({ type: "cancel_expedition" });
+    setDesktopState((prev) => ({ ...prev, expedition: null }));
+    playPetInteractionSound("return_app", petSoundOptions);
+  }, [petSoundOptions, sendDesktopPetCommand]);
+
+  const handleThrowItemOnDesktop = useCallback(
+    (item: InventoryItem) => {
+      sendDesktopPetCommand({ type: "throw_item", item });
+    },
+    [sendDesktopPetCommand]
+  );
+
+  const handleOpenPetFullView = useCallback(() => {
+    setExpandedViewMode("pet_only");
+    expandPill();
+  }, [expandPill]);
+
+  const handleOpenAppWithSidebar = useCallback(() => {
+    setExpandedViewMode("app_with_pet_sidebar");
+    expandPill();
+  }, [expandPill]);
+
+  const handleMiniCardPet = useCallback(() => {
+    setMiniPetMood("petted");
+    playPetInteractionSound("pet", petSoundOptions);
+    void petStore.recordPetting();
+    setTimeout(() => setMiniPetMood("idle"), 1600);
+  }, [petSoundOptions, petStore]);
+
+  const handleTogglePetSoundMute = useCallback(() => {
+    const next = appSettings.behavior?.pet_sound_enabled === false;
+    void updateSettings({ behavior: { pet_sound_enabled: next } });
+  }, [appSettings.behavior?.pet_sound_enabled, updateSettings]);
+
+  const expandedWindowPreset =
+    expandedViewMode === "pet_only" ? "pet_full" : "pet_split";
+
   const { targetStyle } = useWindowSync({
     isBooting, bootPhase, visualState, showMediaInIdle, isExpanded,
+    activeTab: isExpanded ? expandedWindowPreset : undefined,
     isNotificationTransitioning: (isTransitioning || isBluetoothActive || isVolumeActive) && !shouldShowFullscreenPeek,
     hasPrivacy,
     hasBothPrivacy,
@@ -677,11 +881,38 @@ export function Pill() {
   }, [clearLatest, dismissNotification, handleClickOutside]);
 
   useWorkflowEvents(useCallback((action) => {
-    if (action.id === "toggle_expand") { isExpanded ? handleClickOutside() : expandPill(); return; }
-    if (action.id === "open_media_tab") { expandPill(); setActiveTab("media"); }
-    if (action.id === "open_notifications_tab") { expandPill(); setActiveTab("notifications"); }
+    if (action.id === "toggle_expand") {
+      if (isExpanded) {
+        handleClickOutside();
+      } else {
+        setExpandedViewMode("app_with_pet_sidebar");
+        expandPill();
+      }
+      return;
+    }
+    if (action.id === "open_media_tab") {
+      setExpandedViewMode("app_with_pet_sidebar");
+      expandPill();
+      setActiveTab("media");
+      return;
+    }
+    if (action.id === "open_notifications_tab") {
+      setExpandedViewMode("app_with_pet_sidebar");
+      expandPill();
+      setActiveTab("notifications");
+      return;
+    }
+    if (action.id === "open_pet_tab") {
+      setExpandedViewMode("pet_only");
+      expandPill();
+      return;
+    }
+    if (action.id === "toggle_desktop_pet") {
+      handleToggleDesktopMode();
+      return;
+    }
     if (action.id === "open_settings_tab") { collapsePill(); }
-  }, [collapsePill, expandPill, handleClickOutside, isExpanded]));
+  }, [collapsePill, expandPill, handleClickOutside, handleToggleDesktopMode, isExpanded]));
 
   useEffect(() => {
     if (!isExpanded) return;
@@ -690,15 +921,15 @@ export function Pill() {
     return () => { clearTimeout(timer); document.removeEventListener("click", onDocClick); window.removeEventListener("blur", collapsePill); };
   }, [isExpanded, collapsePill]);
 
-  const collapsedAriaLabel = `Obsidian Island. ${time}.${notifications.length > 0 ? ` ${notifications.length} notification${notifications.length === 1 ? "" : "s"}.` : ""}`;
+  const collapsedAriaLabel = `Sakura Island. ${time}.${notifications.length > 0 ? ` ${notifications.length} notification${notifications.length === 1 ? "" : "s"}.` : ""}`;
   const rawOpacity = (appSettings.appearance.opacity ?? 94) / 100;
-  const userAlpha = Math.max(0.15, Math.min(1, rawOpacity));
-  const borderAlpha = Math.max(0.08, Math.min(0.16, userAlpha * 0.16)).toFixed(2);
+  const userAlpha = Math.max(0.25, Math.min(1, rawOpacity));
+  const borderAlpha = Math.max(0.18, Math.min(0.42, userAlpha * 0.36)).toFixed(2);
   const surfaceBg = isBooting && bootPhase === "dot"
-    ? "rgba(88, 57, 242, 0.96)"
+    ? "rgba(236, 72, 153, 0.96)"
     : isExpanded
-    ? `rgba(10, 10, 16, ${Math.min(0.96, userAlpha + 0.05).toFixed(2)})`
-    : `rgba(6, 6, 10, ${userAlpha.toFixed(2)})`;
+    ? `rgba(255, 250, 253, ${Math.min(0.98, userAlpha + 0.03).toFixed(2)})`
+    : `rgba(255, 251, 253, ${Math.min(0.96, userAlpha).toFixed(2)})`;
 
   return (
     <>
@@ -708,8 +939,8 @@ export function Pill() {
         className={`relative select-none ${isExpanded ? "cursor-default" : "cursor-pointer"}`}
         role={isExpanded ? "dialog" : "button"}
         tabIndex={isExpanded ? -1 : 0} aria-modal={isExpanded ? "true" : undefined} aria-expanded={isExpanded}
-        aria-label={isExpanded ? "Obsidian Island - Expanded" : collapsedAriaLabel}
-        title={isExpanded ? undefined : "Cliquer pour ouvrir • Glisser horizontalement pour déplacer"}
+        aria-label={isExpanded ? "Sakura Island - Expanded" : collapsedAriaLabel}
+        title={isExpanded ? undefined : "Cliquer pour ouvrir • Cliquer sur les yeux pour ton compagnon"}
         style={{
           marginTop: pillTopOffset,
           transformOrigin: "top center",
@@ -717,21 +948,19 @@ export function Pill() {
           backgroundColor: surfaceBg,
           backdropFilter: "blur(24px)",
           WebkitBackdropFilter: "blur(24px)",
-          borderTop: isNotch ? "none" : `1px solid rgba(255, 255, 255, ${borderAlpha})`,
-          borderLeft: `1px solid rgba(255, 255, 255, ${borderAlpha})`,
-          borderRight: `1px solid rgba(255, 255, 255, ${borderAlpha})`,
-          borderBottom: `1px solid rgba(255, 255, 255, ${borderAlpha})`,
-          // Pas d’ombre extérieure : elle créait un halo noir dans les coins
-          // transparents. Les liserés inset conservent le relief sans ce défaut.
+          borderTop: isNotch ? "none" : `1px solid rgba(236, 72, 153, ${borderAlpha})`,
+          borderLeft: `1px solid rgba(236, 72, 153, ${borderAlpha})`,
+          borderRight: `1px solid rgba(236, 72, 153, ${borderAlpha})`,
+          borderBottom: `1px solid rgba(236, 72, 153, ${borderAlpha})`,
           boxShadow: visualState === "peek"
             ? "none"
             : isExpanded
             ? (isNotch
-                ? "inset 0 -1px 0 0 rgba(255, 255, 255, 0.10)"
-                : "inset 0 1px 0 0 rgba(255, 255, 255, 0.14)")
+                ? "inset 0 -1px 0 0 rgba(255, 255, 255, 0.85)"
+                : "inset 0 1px 0 0 rgba(255, 255, 255, 0.92)")
             : (isNotch
-                ? "inset 0 -1px 0 0 rgba(255, 255, 255, 0.08)"
-                : "inset 0 1px 0 0 rgba(255, 255, 255, 0.13)"),
+                ? "inset 0 -1px 0 0 rgba(255, 255, 255, 0.78)"
+                : "inset 0 1px 0 0 rgba(255, 255, 255, 0.88)"),
           pointerEvents: "auto",
         }}
         initial={{ opacity: 0, scale: 0 }}
@@ -760,6 +989,9 @@ export function Pill() {
         onClick={() => {
           if (dragJustEndedRef.current) return;
           if (!showIncomingToast && !showBluetoothToast && !showVolumeToast) {
+            if (!isExpanded) {
+              setExpandedViewMode("app_with_pet_sidebar");
+            }
             togglePill();
           }
         }}
@@ -771,6 +1003,7 @@ export function Pill() {
           e.preventDefault();
           if (dragJustEndedRef.current) return;
           if (!showIncomingToast && !showBluetoothToast && !showVolumeToast) {
+            setExpandedViewMode("app_with_pet_sidebar");
             togglePill();
           }
         }}
@@ -784,18 +1017,20 @@ export function Pill() {
           className="absolute inset-0 pointer-events-none transition-all duration-500"
           style={{
             background: isExpanded
-              ? `radial-gradient(120% 90% at 18% 0%, ${hexToRgba(effectiveAccent, useAlbumAccent && albumAccent ? 0.18 : 0.11)} 0%, rgba(255, 255, 255, 0.02) 45%, transparent 75%)`
+              ? `radial-gradient(120% 90% at 18% 0%, ${hexToRgba(effectiveAccent, useAlbumAccent && albumAccent ? 0.16 : 0.12)} 0%, rgba(252, 231, 243, 0.35) 50%, transparent 80%)`
               : hasMediaPlaying && useAlbumAccent && albumAccent
-              ? `radial-gradient(100% 100% at 30% 50%, ${hexToRgba(effectiveAccent, 0.15)} 0%, transparent 72%)`
-              : "radial-gradient(100% 100% at 50% 0%, rgba(255, 255, 255, 0.04) 0%, transparent 70%)",
+              ? `radial-gradient(100% 100% at 30% 50%, ${hexToRgba(effectiveAccent, 0.14)} 0%, transparent 72%)`
+              : "radial-gradient(100% 100% at 50% 0%, rgba(244, 114, 182, 0.12) 0%, transparent 72%)",
           }}
         />
         {!isNotch && visualState !== "peek" && (
-          <div className="absolute inset-x-4 top-0 h-[1px] pointer-events-none" style={{ background: "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.22) 50%, transparent 100%)" }} />
+          <div className="absolute inset-x-4 top-0 h-[1px] pointer-events-none" style={{ background: "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.95) 50%, transparent 100%)" }} />
         )}
         <AnimatePresence initial={false}>
           {showIncomingToast && latestNotification ? (
-            <NotificationToast key={`toast-${latestNotification.id}`} notification={latestNotification} phase={notificationPhase} reducedMotion={reducedMotion} onDismiss={() => { clearLatest(); dismissNotification(latestNotification.id); }} onActivate={handleActivateNotification} />
+            <div className="sakura-light-panel absolute inset-0">
+              <NotificationToast key={`toast-${latestNotification.id}`} notification={latestNotification} phase={notificationPhase} reducedMotion={reducedMotion} onDismiss={() => { clearLatest(); dismissNotification(latestNotification.id); }} onActivate={handleActivateNotification} />
+            </div>
           ) : showBluetoothToast && bluetoothToast ? (
             <BluetoothToast key={`bt-${bluetoothToast.id}`} device={bluetoothToast} onDismiss={dismissBluetoothToast} />
           ) : showVolumeToast && volumeHud ? (
@@ -810,6 +1045,17 @@ export function Pill() {
               isHovering={isHovering}
               isPeeking={visualState === "peek"}
               isSleeping={isMascotSleeping}
+              petSpecies={petStore.activePet?.species ?? "cat"}
+              petName={petStore.activePet?.name ?? null}
+              eyeGlance={cursorGlance}
+              isPetOutside={desktopState.isOutside}
+              isPetExploring={Boolean(desktopState.expedition?.active)}
+              onEyesClick={handleOpenPetFullView}
+              onRecallPet={
+                desktopState.expedition?.active
+                  ? handleCancelExpedition
+                  : handleToggleDesktopMode
+              }
               audioLevelEnabled={audioLevelEnabled}
               accentColor={effectiveAccent}
               hasMediaPlaying={hasMediaPlaying}
@@ -828,7 +1074,50 @@ export function Pill() {
           ) : null}
         </AnimatePresence>
         <AnimatePresence>
-          {isExpanded && (
+          {isExpanded && expandedViewMode === "pet_only" && (
+            <motion.div
+              key="pet-full-studio-wrapper"
+              className="absolute inset-0 flex flex-col px-3.5 pt-2 pb-2.5"
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: -10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: -8 }}
+              transition={{ duration: reducedMotion ? 0.08 : 0.18 }}
+            >
+              <PetStudioView
+                store={petStore.store}
+                activePet={petStore.activePet}
+                refugePets={petStore.refugePets}
+                lastUnlocks={petStore.lastUnlocks}
+                onClearLastUnlocks={petStore.clearLastUnlocks}
+                desktopState={desktopState}
+                glance={cursorGlance}
+                currentTrack={mediaSession.media}
+                soundOptions={petSoundOptions}
+                reducedMotion={reducedMotion}
+                onToggleSoundMute={handleTogglePetSoundMute}
+                onBackToApp={handleOpenAppWithSidebar}
+                onClose={handleClickOutside}
+                onDragStart={handlePointerDown}
+                onAdoptPet={petStore.adoptPet}
+                onSelectFromRefuge={petStore.selectPetFromRefuge}
+                onSendToRefuge={petStore.sendActivePetToRefuge}
+                onRenamePet={petStore.renamePet}
+                onUpdatePetGender={petStore.updatePetGender}
+                onUpdateRoom={petStore.updateActivePetRoom}
+                onFeedPet={petStore.feedActivePet}
+                onPetAction={petStore.recordPetting}
+                onPlayAction={petStore.recordPlay}
+                onDiscardInventoryItem={petStore.removeInventoryItem}
+                onToggleDesktopMode={handleToggleDesktopMode}
+                onStartExpedition={handleStartExpedition}
+                onCancelExpedition={handleCancelExpedition}
+                onThrowItemOnDesktop={handleThrowItemOnDesktop}
+              />
+            </motion.div>
+          )}
+          {isExpanded && expandedViewMode === "app_with_pet_sidebar" && (
             <PillExpanded
               key="pill-expanded"
               activeTab={activeTab}
@@ -850,16 +1139,31 @@ export function Pill() {
               onDragStart={handlePointerDown}
               onOpenSettingsWindow={openSettingsWindow}
               swipeHandlers={gestureHandlers}
+              petSidebar={
+                <PetMiniCard
+                  pet={petStore.activePet}
+                  mood={miniPetMood}
+                  glance={cursorGlance}
+                  isOutside={desktopState.isOutside}
+                  isExploring={Boolean(desktopState.expedition?.active)}
+                  reducedMotion={reducedMotion}
+                  onOpenFullPetView={handleOpenPetFullView}
+                  onToggleDesktopMode={handleToggleDesktopMode}
+                  onPet={handleMiniCardPet}
+                />
+              }
             />
           )}
         </AnimatePresence>
         {contextMenu.isOpen && (
           <div className="fixed inset-0 z-[120]" onClick={closeContextMenu}>
-            <div className="absolute min-w-[150px] rounded-xl border border-white/15 bg-black/85 backdrop-blur-md p-1.5" style={{ left: contextMenu.x, top: contextMenu.y }}>
-              <button className="w-full text-left text-[11px] text-white/85 px-2.5 py-1.5 rounded-lg hover:bg-white/10" onClick={() => { togglePill(); closeContextMenu(); }}>{isExpanded ? "Réduire" : "Déplier"}</button>
-              <button className="w-full text-left text-[11px] text-white/85 px-2.5 py-1.5 rounded-lg hover:bg-white/10" onClick={() => { openSettingsWindow(); closeContextMenu(); }}>Réglages...</button>
+            <div className="absolute min-w-[168px] rounded-2xl border border-pink-300/60 bg-white/95 backdrop-blur-md p-1.5 shadow-lg" style={{ left: contextMenu.x, top: contextMenu.y }}>
+              <button className="w-full text-left text-[11px] font-medium text-[#2A1823] px-2.5 py-1.5 rounded-xl hover:bg-pink-100/80" onClick={() => { handleOpenPetFullView(); closeContextMenu(); }}>🌸 Mon Compagnon</button>
+              <button className="w-full text-left text-[11px] font-medium text-[#2A1823] px-2.5 py-1.5 rounded-xl hover:bg-pink-100/80" onClick={() => { handleToggleDesktopMode(); closeContextMenu(); }}>{desktopState.isOutside ? "🏠 Rentrer l'animal" : "🖥️ Sortir sur l'écran"}</button>
+              <button className="w-full text-left text-[11px] font-medium text-[#2A1823] px-2.5 py-1.5 rounded-xl hover:bg-pink-100/80" onClick={() => { if (!isExpanded) setExpandedViewMode("app_with_pet_sidebar"); togglePill(); closeContextMenu(); }}>{isExpanded ? "Réduire" : "Déplier l'app"}</button>
+              <button className="w-full text-left text-[11px] font-medium text-[#2A1823] px-2.5 py-1.5 rounded-xl hover:bg-pink-100/80" onClick={() => { openSettingsWindow(); closeContextMenu(); }}>Réglages...</button>
               {Math.abs(horizontalOffset) > 2 && (
-                <button className="w-full text-left text-[11px] text-indigo-300 hover:text-white px-2.5 py-1.5 rounded-lg hover:bg-white/10" onClick={() => { updateHorizontalOffset(0, true); closeContextMenu(); }}>Recentrer au milieu</button>
+                <button className="w-full text-left text-[11px] font-semibold text-pink-600 hover:text-pink-700 px-2.5 py-1.5 rounded-xl hover:bg-pink-100/80" onClick={() => { updateHorizontalOffset(0, true); closeContextMenu(); }}>Recentrer au milieu</button>
               )}
             </div>
           </div>

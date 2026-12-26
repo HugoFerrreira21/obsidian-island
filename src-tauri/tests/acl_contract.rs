@@ -114,7 +114,7 @@ fn app_manifest_covers_every_registered_command() {
     let registered = registered_commands();
     assert_eq!(
         registered.len(),
-        59,
+        69,
         "registered IPC command inventory changed"
     );
     assert_eq!(
@@ -128,12 +128,22 @@ fn app_manifest_covers_every_registered_command() {
 fn capabilities_enforce_per_window_least_privilege() {
     let main = Capability::load("capabilities/main.json");
     let settings = Capability::load("capabilities/settings.json");
+    let pet_overlay = Capability::load("capabilities/pet_overlay.json");
 
     assert_eq!(main.windows, string_set(&["main"]));
     assert_eq!(settings.windows, string_set(&["settings"]));
+    assert_eq!(pet_overlay.windows, string_set(&["pet_overlay"]));
 
     assert_eq!(
         main.core_permissions(),
+        string_set(&[
+            "core:event:allow-listen",
+            "core:event:allow-unlisten",
+            "core:event:allow-emit",
+        ])
+    );
+    assert_eq!(
+        pet_overlay.core_permissions(),
         string_set(&[
             "core:event:allow-listen",
             "core:event:allow-unlisten",
@@ -154,6 +164,23 @@ fn capabilities_enforce_per_window_least_privilege() {
 
     let main_commands = main.custom_commands();
     let settings_commands = settings.custom_commands();
+    let pet_overlay_commands = pet_overlay.custom_commands();
+    let expected_pet_overlay = string_set(&[
+        "load_pet_store",
+        "save_pet_store",
+        "load_settings",
+        "close_pet_overlay",
+        "move_pet_overlay_to_monitor",
+        "set_pet_overlay_hit_rects",
+        "get_desktop_topology",
+        "get_monitor_window_ledges",
+        "get_fullscreen_monitors",
+        "log_frontend_error",
+    ]);
+    assert_eq!(
+        pet_overlay_commands, expected_pet_overlay,
+        "pet_overlay window received an unexpected command permission"
+    );
     let expected_settings = string_set(&[
         "set_x_offset",
         "list_monitors",
@@ -233,7 +260,13 @@ fn capabilities_enforce_per_window_least_privilege() {
         "get_scale_factor",
         "spotify_save_client_id",
     ]);
-    let union: BTreeSet<String> = main_commands.union(&settings_commands).cloned().collect();
+    let union: BTreeSet<String> = main_commands
+        .union(&settings_commands)
+        .cloned()
+        .collect::<BTreeSet<String>>()
+        .union(&pet_overlay_commands)
+        .cloned()
+        .collect();
     for command in &denied_everywhere {
         assert!(
             !union.contains(command),

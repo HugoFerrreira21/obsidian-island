@@ -21,12 +21,14 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// Name of the application folder inside the platform data directory.
-pub const APP_DATA_DIR_NAME: &str = "ObsidianIsland";
+pub const APP_DATA_DIR_NAME: &str = "SakuraIsland";
 /// Legacy application folder name from the PILLAR lineage (migrated non-destructively).
 pub const LEGACY_APP_DATA_DIR_NAME: &str = "PILLAR";
 
 /// File name of the main settings store.
 pub const SETTINGS_FILE_NAME: &str = "settings.json";
+/// File name of the Sakura Tamagotchi pets & inventory store.
+pub const PETS_FILE_NAME: &str = "sakura-pets.json";
 /// File name of the legacy position store (migrated into settings.json).
 pub const POSITION_FILE_NAME: &str = "position.json";
 /// File name of the Spotify credentials store.
@@ -155,6 +157,11 @@ pub fn app_data_file(file_name: &str) -> PathBuf {
 /// Path of `settings.json`.
 pub fn settings_file_path() -> PathBuf {
     app_data_file(SETTINGS_FILE_NAME)
+}
+
+/// Path of `sakura-pets.json` (active companion, refuge, rooms & shared inventory).
+pub fn pets_file_path() -> PathBuf {
+    app_data_file(PETS_FILE_NAME)
 }
 
 /// Path of the legacy `position.json`.

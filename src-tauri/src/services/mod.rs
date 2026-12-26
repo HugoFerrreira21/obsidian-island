@@ -4,6 +4,7 @@ pub mod live_activities;
 pub mod logging;
 pub mod media;
 pub mod notifications;
+pub mod pet;
 pub mod spotify;
 pub mod system;
 
@@ -37,6 +38,9 @@ pub fn setup_services(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>
 
             // 4. Initialize lightweight WASAPI audio peak meter ("audio-level")
             audio::start_audio_level_monitor(&handle);
+
+            // 5. Initialize lightweight global Win32 cursor tracker for Sakura animal eyes
+            pet::start_cursor_eye_tracker(handle.clone());
         });
     }
     let _ = app;

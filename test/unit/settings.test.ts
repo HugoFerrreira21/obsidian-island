@@ -9,7 +9,7 @@ describe("Unit: Settings State, Persistence & deepMerge Contracts", () => {
     it("defines canonical default appearance settings", () => {
       expect(SETTINGS_DEFAULTS.appearance.mode).toBe("notch");
       expect(SETTINGS_DEFAULTS.appearance.opacity).toBe(94);
-      expect(SETTINGS_DEFAULTS.appearance.accent_color).toBe("#EB0028");
+      expect(SETTINGS_DEFAULTS.appearance.accent_color).toBe("#EC4899");
       expect(SETTINGS_DEFAULTS.appearance.use_album_accent).toBe(true);
     });
 
@@ -75,7 +75,7 @@ describe("Unit: Settings State, Persistence & deepMerge Contracts", () => {
       expect(merged.window.x_offset).toBe(120);
       expect(merged.window.monitor_name).toBe("\\\\.\\DISPLAY2");
       expect(merged.layout.visible_tabs.notifications).toBe(false);
-      expect(merged.appearance.accent_color).toBe("#EB0028");
+      expect(merged.appearance.accent_color).toBe("#EC4899");
       expect(merged.layout.visible_tabs.media).toBe(true);
     });
   });

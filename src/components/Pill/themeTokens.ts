@@ -24,16 +24,16 @@ export function createPillThemeTokens(
     accentColor?: string;
   }
 ): PillThemeTokens {
-  const opacity = Math.min(0.95, Math.max(0.20, (appearance.opacity ?? 94) / 100));
-  const accent = appearance.accentColor || appearance.accent_color || "#5839F2";
+  const opacity = Math.min(0.98, Math.max(0.25, (appearance.opacity ?? 94) / 100));
+  const accent = appearance.accentColor || appearance.accent_color || "#EC4899";
   return {
-    surfacePrimary: `rgba(10, 10, 16, ${(opacity * 0.72).toFixed(2)})`,
-    surfaceSecondary: "rgba(255, 255, 255, 0.05)",
-    borderColor: "rgba(255, 255, 255, 0.10)",
-    textPrimary: "#ffffff",
-    textMuted: "rgba(255, 255, 255, 0.65)",
+    surfacePrimary: `rgba(255, 250, 253, ${Math.min(0.97, opacity * 0.94).toFixed(2)})`,
+    surfaceSecondary: "rgba(244, 114, 182, 0.08)",
+    borderColor: "rgba(236, 72, 153, 0.22)",
+    textPrimary: "#2A1823",
+    textMuted: "rgba(74, 42, 62, 0.68)",
     accent,
-    accentSoft: `color-mix(in srgb, ${accent} 20%, transparent)`,
-    shadow: "none",
+    accentSoft: `color-mix(in srgb, ${accent} 18%, transparent)`,
+    shadow: "0 8px 24px rgba(236, 72, 153, 0.12)",
   };
 }

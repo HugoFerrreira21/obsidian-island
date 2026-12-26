@@ -23,6 +23,12 @@ pub fn parse_workflow_action_id(id: &str) -> Option<crate::workflows::WorkflowAc
         "open_settings_tab" | "workflow_open_settings" | "open_settings_window" => {
             Some(crate::workflows::WorkflowActionId::OpenSettingsTab)
         }
+        "open_pet_tab" | "workflow_open_pet" => {
+            Some(crate::workflows::WorkflowActionId::OpenPetTab)
+        }
+        "toggle_desktop_pet" | "workflow_toggle_desktop_pet" => {
+            Some(crate::workflows::WorkflowActionId::ToggleDesktopPet)
+        }
         _ => None,
     }
 }
@@ -58,6 +64,22 @@ pub fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             None::<&str>,
         )
         .map_err(|e| e.to_string())?;
+        let open_pet_i = MenuItem::with_id(
+            app,
+            "workflow_open_pet",
+            "Mon Compagnon",
+            true,
+            None::<&str>,
+        )
+        .map_err(|e| e.to_string())?;
+        let toggle_desktop_pet_i = MenuItem::with_id(
+            app,
+            "workflow_toggle_desktop_pet",
+            "Sortir / Rentrer l'animal",
+            true,
+            None::<&str>,
+        )
+        .map_err(|e| e.to_string())?;
         let open_media_i =
             MenuItem::with_id(app, "workflow_open_media", "Musique", true, None::<&str>)
                 .map_err(|e| e.to_string())?;
@@ -84,6 +106,8 @@ pub fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             app,
             &[
                 &expand_i,
+                &open_pet_i,
+                &toggle_desktop_pet_i,
                 &open_media_i,
                 &open_notifs_i,
                 &open_settings_i,
@@ -110,6 +134,23 @@ pub fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                         crate::workflows::emit_action(
                             app_handle,
                             crate::workflows::WorkflowActionId::ToggleExpand,
+                            "tray",
+                            None,
+                        );
+                    }
+                    "workflow_open_pet" => {
+                        ensure_window_visible();
+                        crate::workflows::emit_action(
+                            app_handle,
+                            crate::workflows::WorkflowActionId::OpenPetTab,
+                            "tray",
+                            None,
+                        );
+                    }
+                    "workflow_toggle_desktop_pet" => {
+                        crate::workflows::emit_action(
+                            app_handle,
+                            crate::workflows::WorkflowActionId::ToggleDesktopPet,
                             "tray",
                             None,
                         );

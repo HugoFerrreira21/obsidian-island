@@ -13,7 +13,10 @@ fn default_opacity() -> u32 {
     94
 }
 fn default_accent_color() -> String {
-    "#EB0028".to_string()
+    "#EC4899".to_string()
+}
+fn default_pet_sound_volume() -> u32 {
+    65
 }
 fn default_animation_speed() -> f64 {
     1.0
@@ -96,6 +99,12 @@ pub struct BehaviorSettingsData {
     /// removed from the Windows Action Center after being intercepted.
     #[serde(default)]
     pub remove_notifications_from_windows: bool,
+    /// Enable synthesized species & interaction sound effects for Sakura pets.
+    #[serde(default = "default_true")]
+    pub pet_sound_enabled: bool,
+    /// Master volume (0-100) for Sakura companion sound effects.
+    #[serde(default = "default_pet_sound_volume")]
+    pub pet_sound_volume: u32,
 }
 
 impl Default for BehaviorSettingsData {
@@ -110,6 +119,8 @@ impl Default for BehaviorSettingsData {
             fullscreen_never_hide_apps: Vec::new(),
             media_source_mode: default_media_source_mode(),
             remove_notifications_from_windows: false,
+            pet_sound_enabled: true,
+            pet_sound_volume: default_pet_sound_volume(),
         }
     }
 }
@@ -263,6 +274,7 @@ impl AppSettings {
         if self.layout.idle_indicators.clock_format != "12h" {
             self.layout.idle_indicators.clock_format = default_clock_format();
         }
+        self.behavior.pet_sound_volume = self.behavior.pet_sound_volume.min(100);
         self
     }
 }
@@ -582,17 +594,15 @@ mod tests {
         }
 
         fn settings_path(&self) -> PathBuf {
-            self.dir.join("ObsidianIsland").join("settings.json")
+            self.dir.join("SakuraIsland").join("settings.json")
         }
 
         fn corrupt_path(&self) -> PathBuf {
-            self.dir
-                .join("ObsidianIsland")
-                .join("settings.json.corrupt")
+            self.dir.join("SakuraIsland").join("settings.json.corrupt")
         }
 
         fn tmp_path(&self) -> PathBuf {
-            self.dir.join("ObsidianIsland").join("settings.json.tmp")
+            self.dir.join("SakuraIsland").join("settings.json.tmp")
         }
     }
 
@@ -622,7 +632,7 @@ mod tests {
         assert!(defaults.behavior.fullscreen_never_hide_apps.is_empty());
         assert_eq!(defaults.appearance.mode, "notch");
         assert_eq!(defaults.appearance.opacity, 94);
-        assert_eq!(defaults.appearance.accent_color, "#EB0028");
+        assert_eq!(defaults.appearance.accent_color, "#EC4899");
         assert!(defaults.appearance.use_album_accent);
         assert!(defaults.appearance.vinyl_cover);
         assert_eq!(defaults.motion.animation_speed, 1.0);
@@ -666,7 +676,7 @@ mod tests {
                 .expect("Failed to deserialize partial appearance JSON");
         assert_eq!(partial_appearance.appearance.opacity, 80);
         assert_eq!(partial_appearance.appearance.mode, "notch");
-        assert_eq!(partial_appearance.appearance.accent_color, "#EB0028");
+        assert_eq!(partial_appearance.appearance.accent_color, "#EC4899");
         assert!(partial_appearance.appearance.use_album_accent);
     }
 
@@ -795,7 +805,7 @@ mod tests {
     #[test]
     fn test_settings_path_resolution() {
         let env = TempAppData::new("path");
-        let expected = env.dir.join("ObsidianIsland").join("settings.json");
+        let expected = env.dir.join("SakuraIsland").join("settings.json");
         assert_eq!(settings_path(), expected);
     }
 

@@ -7,7 +7,7 @@ export interface BluetoothToastProps {
 }
 
 function BluetoothKindIcon({ kind, connected }: { kind: string; connected: boolean }) {
-  const tone = connected ? "text-sky-300" : "text-white/50";
+  const tone = connected ? "text-sky-600" : "text-[#6B4A5F]";
   if (kind === "audio") {
     return (
       <svg viewBox="0 0 24 24" className={`w-5 h-5 ${tone}`} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -54,15 +54,15 @@ export function BluetoothToast({ device, onDismiss }: BluetoothToastProps) {
         <div
           className={`w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 border ${
             device.connected
-              ? "bg-sky-500/15 border-sky-400/30"
-              : "bg-white/[0.06] border-white/10"
+              ? "bg-sky-500/12 border-sky-400/35"
+              : "bg-pink-500/[0.08] border-pink-300/30"
           }`}
         >
           <BluetoothKindIcon kind={device.device_kind} connected={device.connected} />
         </div>
         <div className="flex flex-col min-w-0">
-          <span className="text-[12px] font-semibold text-white/95 truncate">{device.name}</span>
-          <span className="text-[10.5px] text-white/55">
+          <span className="text-[12px] font-semibold text-[#2A1823] truncate">{device.name}</span>
+          <span className="text-[10.5px] text-[#6B4A5F]">
             {device.connected ? "Bluetooth connecté" : "Bluetooth déconnecté"}
           </span>
         </div>
@@ -71,10 +71,10 @@ export function BluetoothToast({ device, onDismiss }: BluetoothToastProps) {
       {device.connected && batt !== null && (
         <div
           data-testid="bluetooth-battery-pill"
-          className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/25 flex-shrink-0"
+          className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex-shrink-0"
         >
-          <span className="w-2 h-2 rounded-full bg-emerald-400" />
-          <span className="text-[11px] font-semibold text-emerald-300 tabular-nums">{batt}%</span>
+          <span className="w-2 h-2 rounded-full bg-emerald-500" />
+          <span className="text-[11px] font-semibold text-emerald-700 tabular-nums">{batt}%</span>
         </div>
       )}
     </motion.div>

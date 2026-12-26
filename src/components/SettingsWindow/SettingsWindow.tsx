@@ -233,31 +233,31 @@ export function SettingsWindow() {
 
   const activeCategoryMeta =
     SETTINGS_CATEGORIES.find((c) => c.id === activeCategory) ?? SETTINGS_CATEGORIES[0];
-  const accentColor = settings.appearance?.accent_color || "#5839F2";
+  const accentColor = settings.appearance?.accent_color || "#EC4899";
 
   return (
     <div
       data-testid="obsidian-settings-window"
-      className="w-screen h-screen flex flex-col bg-[#08080d] text-white border border-white/[0.12] overflow-hidden select-none"
+      className="sakura-light-panel w-screen h-screen flex flex-col bg-gradient-to-br from-[#FFF9FC] via-[#FFF4F9] to-[#FCE7F3]/75 text-[#2A1823] border border-pink-300/40 overflow-hidden select-none"
     >
-      {/* Custom Obsidian Island Titlebar */}
+      {/* Custom Sakura Island Titlebar */}
       <div
         data-testid="settings-window-titlebar"
         onPointerDown={handleTitlebarPointerDown}
-        className="h-11 px-4 flex items-center justify-between border-b border-white/[0.08] bg-white/[0.02] flex-shrink-0 cursor-default"
+        className="h-11 px-4 flex items-center justify-between border-b border-pink-200/70 bg-white/75 backdrop-blur-md flex-shrink-0 cursor-default"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <span
             className="w-2.5 h-2.5 rounded-full flex-shrink-0"
             style={{
               backgroundColor: accentColor,
-              boxShadow: `0 0 10px ${accentColor}`,
+              boxShadow: `0 0 10px ${accentColor}88`,
             }}
           />
-          <span className="text-[12.5px] font-semibold tracking-tight text-white/95 truncate">
-            Obsidian Island — Réglages
+          <span className="text-[12.5px] font-semibold tracking-tight text-[#2A1823] truncate">
+            Sakura Island — Réglages
           </span>
-          <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-400/25">
+          <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-medium bg-pink-500/15 text-pink-700 border border-pink-400/30">
             Direct
           </span>
         </div>
@@ -269,7 +269,7 @@ export function SettingsWindow() {
             onClick={handleMinimize}
             aria-label="Réduire la fenêtre"
             title="Réduire"
-            className="w-7 h-7 rounded-lg bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.08] flex items-center justify-center text-white/65 hover:text-white transition-colors cursor-pointer"
+            className="w-7 h-7 rounded-lg bg-pink-500/[0.08] hover:bg-pink-500/[0.16] border border-pink-300/40 flex items-center justify-center text-[#5A354D] hover:text-[#2A1823] transition-colors cursor-pointer"
           >
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
               <line x1="5" y1="12" x2="19" y2="12" />
@@ -281,7 +281,7 @@ export function SettingsWindow() {
             onClick={handleClose}
             aria-label="Fermer les réglages"
             title="Fermer"
-            className="w-7 h-7 rounded-lg bg-white/[0.05] hover:bg-rose-500/25 border border-white/[0.08] hover:border-rose-400/40 flex items-center justify-center text-white/65 hover:text-rose-200 transition-colors cursor-pointer"
+            className="w-7 h-7 rounded-lg bg-pink-500/[0.08] hover:bg-rose-500/20 border border-pink-300/40 hover:border-rose-400/50 flex items-center justify-center text-[#5A354D] hover:text-rose-700 transition-colors cursor-pointer"
           >
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
               <line x1="18" y1="6" x2="6" y2="18" />
@@ -296,7 +296,7 @@ export function SettingsWindow() {
         {/* Sidebar Navigation */}
         <aside
           aria-label="Catégories de réglages"
-          className="w-[215px] flex-shrink-0 border-r border-white/[0.08] bg-white/[0.015] p-3 flex flex-col justify-between gap-2"
+          className="w-[215px] flex-shrink-0 border-r border-pink-200/70 bg-white/55 p-3 flex flex-col justify-between gap-2"
         >
           <nav className="flex flex-col gap-1">
             {SETTINGS_CATEGORIES.map((cat) => {
@@ -310,14 +310,14 @@ export function SettingsWindow() {
                   onClick={() => setActiveCategory(cat.id)}
                   className={`relative w-full text-left px-3 py-2.5 rounded-xl text-[12px] font-medium transition-colors flex items-center gap-2.5 cursor-pointer ${
                     isSelected
-                      ? "text-white font-semibold"
-                      : "text-white/55 hover:text-white/85 hover:bg-white/[0.04]"
+                      ? "text-[#2A1823] font-semibold"
+                      : "text-[#6B4A5F] hover:text-[#2A1823] hover:bg-pink-500/[0.07]"
                   }`}
                 >
                   {isSelected && (
                     <motion.div
                       layoutId="settings-sidebar-active"
-                      className="absolute inset-0 rounded-xl bg-white/[0.09] border border-white/[0.14]"
+                      className="absolute inset-0 rounded-xl bg-pink-500/12 border border-pink-400/30"
                       transition={{ type: "spring", stiffness: 420, damping: 32 }}
                     />
                   )}
@@ -333,25 +333,25 @@ export function SettingsWindow() {
             })}
           </nav>
 
-          <div className="px-2.5 py-2 rounded-xl bg-white/[0.03] border border-white/[0.06] text-[10px] text-white/40 leading-relaxed">
-            Les modifications sont appliquées instantanément sur l&apos;encoche.
+          <div className="px-2.5 py-2 rounded-xl bg-white/75 border border-pink-200/60 text-[10px] text-[#6B4A5F] leading-relaxed">
+            Les modifications sont appliquées instantanément sur Sakura Island.
           </div>
         </aside>
 
         {/* Right Category Content */}
         <main className="flex-1 flex flex-col min-w-0 min-h-0 p-5 overflow-y-auto">
-          <header className="mb-4 pb-3 border-b border-white/[0.08] flex items-center gap-2.5 flex-shrink-0">
+          <header className="mb-4 pb-3 border-b border-pink-200/70 flex items-center gap-2.5 flex-shrink-0">
             <div
-              className="w-8 h-8 rounded-xl bg-white/[0.06] border border-white/[0.1] flex items-center justify-center flex-shrink-0"
+              className="w-8 h-8 rounded-xl bg-white/80 border border-pink-200/80 flex items-center justify-center flex-shrink-0 shadow-sm"
               style={{ color: accentColor }}
             >
               {activeCategoryMeta.icon}
             </div>
             <div className="min-w-0">
-              <h1 className="text-[15px] font-semibold text-white leading-tight">
+              <h1 className="text-[15px] font-semibold text-[#2A1823] leading-tight">
                 {activeCategoryMeta.label}
               </h1>
-              <p className="text-[11px] text-white/45 truncate mt-0.5">
+              <p className="text-[11px] text-[#6B4A5F] truncate mt-0.5">
                 {activeCategoryMeta.subtitle}
               </p>
             </div>

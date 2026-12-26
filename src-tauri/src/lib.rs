@@ -71,6 +71,17 @@ pub fn run() {
             core::settings::load_settings,
             core::settings::save_settings,
             core::settings::patch_settings,
+            // Core: Sakura Tamagotchi pets store & multi-monitor desktop pet overlay
+            core::pets::load_pet_store,
+            core::pets::save_pet_store,
+            core::window::open_pet_overlay,
+            core::window::close_pet_overlay,
+            core::window::move_pet_overlay_to_monitor,
+            core::window::set_pet_overlay_hit_rects,
+            services::pet::set_eye_tracking_enabled,
+            services::pet::get_desktop_topology,
+            services::pet::get_monitor_window_ledges,
+            services::pet::get_fullscreen_monitors,
             // Services: Media session & GSMTC transport
             services::media::get_media_session,
             services::media::media_play_pause,
@@ -120,8 +131,6 @@ pub fn run() {
             services::logging::log_frontend_error,
         ])
         .setup(|app| {
-            core::paths::migrate_legacy_data_if_needed();
-
             #[cfg(desktop)]
             {
                 ui::setup_tray(app)?;
