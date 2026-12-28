@@ -155,20 +155,32 @@ unsafe fn query_process_name_by_pid(pid: u32) -> String {
     }
     if let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
         if !handle.is_invalid() {
-            let mut buf = vec![0u16; 260];
-            let mut size = buf.len() as u32;
+            let mut buf = vec![0u16; 512];
             let mut result = String::new();
-            if QueryFullProcessImageNameW(
-                handle,
-                PROCESS_NAME_WIN32,
-                PWSTR(buf.as_mut_ptr()),
-                &mut size,
-            )
-            .is_ok()
-                && size > 0
-            {
-                let full = String::from_utf16_lossy(&buf[..size as usize]);
-                result = full.rsplit(['\\', '/']).next().unwrap_or(&full).to_string();
+            loop {
+                let mut size = buf.len() as u32;
+                match QueryFullProcessImageNameW(
+                    handle,
+                    PROCESS_NAME_WIN32,
+                    PWSTR(buf.as_mut_ptr()),
+                    &mut size,
+                ) {
+                    Ok(()) if size > 0 => {
+                        let full = String::from_utf16_lossy(&buf[..size as usize]);
+                        result = full.rsplit(['\\', '/']).next().unwrap_or(&full).to_string();
+                        break;
+                    }
+                    Err(e)
+                        if e.code()
+                            == windows::core::HRESULT::from_win32(
+                                windows::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER.0,
+                            )
+                            && buf.len() < 4096 =>
+                    {
+                        buf.resize(buf.len() * 2, 0);
+                    }
+                    _ => break,
+                }
             }
             let _ = CloseHandle(handle);
             return result;
@@ -297,15 +309,17 @@ unsafe extern "system" fn win_event_proc(
     _event_thread: u32,
     _event_time: u32,
 ) {
-    if event == EVENT_OBJECT_LOCATIONCHANGE {
-        if id_object != OBJID_WINDOW.0 || id_child != 0 {
-            return;
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if event == EVENT_OBJECT_LOCATIONCHANGE {
+            if id_object != OBJID_WINDOW.0 || id_child != 0 {
+                return;
+            }
+            if hwnd != GetForegroundWindow() {
+                return;
+            }
         }
-        if hwnd != GetForegroundWindow() {
-            return;
-        }
-    }
-    check_and_emit_fullscreen();
+        check_and_emit_fullscreen();
+    }));
 }
 
 /// Reports whether the WinEvent hook thread currently holds valid hooks.

@@ -411,7 +411,7 @@ fn resolve_context_info(snapshot: &ParsedPlayerSnapshot) -> Option<SpotifyContex
         }
         "playlist" => {
             let playlist_id = ctx_uri.rsplit(':').next().unwrap_or("");
-            if playlist_id.is_empty() {
+            if !is_valid_spotify_id(playlist_id) {
                 None
             } else {
                 let api_url = format!(
@@ -457,7 +457,7 @@ fn resolve_context_info(snapshot: &ParsedPlayerSnapshot) -> Option<SpotifyContex
                 .map(|t| t.artist.clone())
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| "Artiste".to_string());
-            let info = if !artist_id.is_empty() {
+            let info = if is_valid_spotify_id(artist_id) {
                 spotify_api_call(
                     "GET",
                     &format!("https://api.spotify.com/v1/artists/{}", artist_id),
@@ -508,8 +508,12 @@ fn resolve_context_info(snapshot: &ParsedPlayerSnapshot) -> Option<SpotifyContex
     resolved
 }
 
+fn is_valid_spotify_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
 fn check_track_liked(track_id: &str) -> Option<bool> {
-    if track_id.is_empty() {
+    if !is_valid_spotify_id(track_id) {
         return None;
     }
     if let Ok(cache) = RUNTIME_CACHE.lock() {
@@ -562,7 +566,6 @@ pub fn fetch_spotify_rich_state(force_refresh: bool) -> SpotifyRichState {
 
     match spotify_api_call("GET", "https://api.spotify.com/v1/me/player", None) {
         Ok(resp) if resp.status == 204 => {
-            // No active Spotify device right now; fetch queue fallback quietly skipped
             state.error = None;
         }
         Ok(resp) if resp.status >= 200 && resp.status < 300 => {
@@ -607,8 +610,11 @@ pub fn fetch_spotify_rich_state(force_refresh: bool) -> SpotifyRichState {
         }
     }
 
-    if let Ok(mut cache) = RUNTIME_CACHE.lock() {
-        cache.last_snapshot = Some((Instant::now(), state.clone()));
+    // Do not cache failed/429 responses as healthy snapshots.
+    if state.error.is_none() {
+        if let Ok(mut cache) = RUNTIME_CACHE.lock() {
+            cache.last_snapshot = Some((Instant::now(), state.clone()));
+        }
     }
     state
 }

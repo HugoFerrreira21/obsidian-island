@@ -11,10 +11,13 @@
 
 import { useEffect, useMemo, useRef, useCallback } from "react";
 import { tauriInvoke } from "../../../lib/tauri";
+import { createLogger } from "../../../lib/logger";
 import {
   pillDimensions,
   type PillVisualState as BasePillVisualState,
 } from "../animations";
+
+const logger = createLogger("useWindowSync");
 
 export interface HitTestShape {
   width: number;
@@ -373,7 +376,7 @@ export function useWindowSync({
           x_offset: horizontalOffsetRef.current,
         });
       } catch (err) {
-        console.error("IPC resize_and_center error:", err);
+        logger.error("IPC resize_and_center error", err);
       }
     },
     [isHidden, targetStyle.width, targetStyle.height, topOffset]

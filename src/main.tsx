@@ -16,7 +16,7 @@ function AppWithRecovery() {
   useEffect(() => {
     const onWindowError = (event: ErrorEvent) => {
       reportCrash(event.error ?? event.message, {
-        severity: "severe",
+        severity: "moderate",
         component: "window",
         action: "error",
       });

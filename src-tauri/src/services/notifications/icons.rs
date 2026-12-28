@@ -382,10 +382,19 @@ fn bitmap_to_png_data_uri(
             return Err(format!("invalid bitmap dimensions {width}x{height}"));
         }
 
+        struct DcGuard(windows::Win32::Graphics::Gdi::HDC);
+        impl Drop for DcGuard {
+            fn drop(&mut self) {
+                unsafe {
+                    ReleaseDC(HWND::default(), self.0);
+                }
+            }
+        }
         let dc = GetDC(HWND::default());
         if dc.is_invalid() {
             return Err("GetDC failed".to_string());
         }
+        let _dc_guard = DcGuard(dc);
         let mut info: BITMAPINFO = zeroed();
         info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
         info.bmiHeader.biWidth = width;
@@ -404,7 +413,6 @@ fn bitmap_to_png_data_uri(
             &mut info,
             DIB_RGB_COLORS,
         );
-        ReleaseDC(HWND::default(), dc);
         if copied != height {
             return Err(format!("GetDIBits copied {copied}/{height} rows"));
         }

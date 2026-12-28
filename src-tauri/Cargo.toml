@@ -76,3 +76,9 @@ features = [
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_Networking_WinHttp",
 ]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+opt-level = 3

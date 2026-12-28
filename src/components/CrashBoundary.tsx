@@ -39,9 +39,9 @@ export class CrashBoundary extends Component<CrashBoundaryProps, CrashBoundarySt
       return (
         <div className="w-screen h-screen flex items-center justify-center bg-black text-white p-6 text-center">
           <div className="max-w-md flex flex-col items-center gap-4">
-            <h1 className="text-lg font-semibold">Obsidian Island recovered from an error</h1>
+            <h1 className="text-lg font-semibold">Obsidian Island a récupéré d'une erreur</h1>
             <p className="text-white/70 text-sm">
-              Something crashed in the UI. Try again, or reload if controls stop responding.
+              Un incident est survenu dans l'interface. Réessayez ou rechargez l'application si les contrôles ne répondent plus.
             </p>
             <div className="flex gap-2">
               <button
@@ -49,14 +49,14 @@ export class CrashBoundary extends Component<CrashBoundaryProps, CrashBoundarySt
                 onClick={this.handleTryAgain}
                 className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-sm transition-colors"
               >
-                Try again
+                Réessayer
               </button>
               <button
                 type="button"
                 onClick={this.handleReload}
                 className="px-3 py-1.5 rounded-md bg-white/20 hover:bg-white/30 text-white text-sm transition-colors"
               >
-                Reload
+                Recharger
               </button>
             </div>
           </div>

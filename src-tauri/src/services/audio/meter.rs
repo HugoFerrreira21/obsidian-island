@@ -36,15 +36,34 @@ mod win_impl {
         eConsole, eRender, Endpoints::IAudioMeterInformation, IMMDeviceEnumerator,
         MMDeviceEnumerator,
     };
-    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+    use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_ALL};
 
     static STARTED: AtomicBool = AtomicBool::new(false);
 
-    unsafe fn acquire_meter() -> Option<IAudioMeterInformation> {
-        let enumerator: IMMDeviceEnumerator =
-            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+    unsafe fn get_default_endpoint_id(enumerator: &IMMDeviceEnumerator) -> Option<String> {
         let device = enumerator.GetDefaultAudioEndpoint(eRender, eConsole).ok()?;
-        device.Activate(CLSCTX_ALL, None).ok()
+        let pwstr = device.GetId().ok()?;
+        let id = pwstr.to_string().ok();
+        CoTaskMemFree(Some(pwstr.as_ptr() as *const _));
+        id
+    }
+
+    unsafe fn acquire_meter() -> (Option<String>, Option<IAudioMeterInformation>) {
+        let Ok(enumerator): Result<IMMDeviceEnumerator, _> =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
+        else {
+            return (None, None);
+        };
+        let Ok(device) = enumerator.GetDefaultAudioEndpoint(eRender, eConsole) else {
+            return (None, None);
+        };
+        let id = device.GetId().ok().and_then(|pwstr| {
+            let s = pwstr.to_string().ok();
+            CoTaskMemFree(Some(pwstr.as_ptr() as *const _));
+            s
+        });
+        let meter = device.Activate(CLSCTX_ALL, None).ok();
+        (id, meter)
     }
 
     pub fn start(app_handle: &tauri::AppHandle) {
@@ -56,12 +75,34 @@ mod win_impl {
             .name("obsidian-audio-meter".to_string())
             .spawn(move || {
                 ensure_com_initialized();
-                let mut meter: Option<IAudioMeterInformation> = unsafe { acquire_meter() };
+                let (mut active_id, mut meter) = unsafe { acquire_meter() };
                 let mut last_emitted: f32 = 0.0;
                 let mut last_active = Instant::now();
                 let mut retry_cooldown = Instant::now();
+                let mut endpoint_check = Instant::now();
 
                 loop {
+                    if crate::services::global_supervisor().is_shutdown_requested() {
+                        break;
+                    }
+                    if endpoint_check.elapsed() >= Duration::from_secs(3) {
+                        endpoint_check = Instant::now();
+                        unsafe {
+                            if let Ok(enumerator) = CoCreateInstance::<_, IMMDeviceEnumerator>(
+                                &MMDeviceEnumerator,
+                                None,
+                                CLSCTX_ALL,
+                            ) {
+                                let current_id = get_default_endpoint_id(&enumerator);
+                                if current_id.is_some() && current_id != active_id {
+                                    let (next_id, next_meter) = acquire_meter();
+                                    active_id = next_id;
+                                    meter = next_meter;
+                                }
+                            }
+                        }
+                    }
+
                     let peak_res = unsafe {
                         match meter.as_ref() {
                             Some(m) => m.GetPeakValue().map_err(|_| ()),
@@ -73,8 +114,11 @@ mod win_impl {
                         Ok(val) => val,
                         Err(_) => {
                             meter = None;
+                            active_id = None;
                             if retry_cooldown.elapsed() >= Duration::from_secs(2) {
-                                meter = unsafe { acquire_meter() };
+                                let (next_id, next_meter) = unsafe { acquire_meter() };
+                                active_id = next_id;
+                                meter = next_meter;
                                 retry_cooldown = Instant::now();
                             }
                             0.0

@@ -67,6 +67,7 @@ export interface LiveActivitiesSettingsData {
 }
 
 export interface AppSettings {
+  schema_version?: number;
   appearance: AppearanceSettingsData;
   motion: MotionSettingsData;
   behavior: BehaviorSettingsData;

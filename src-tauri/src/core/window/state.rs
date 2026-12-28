@@ -114,7 +114,11 @@ pub fn get_current_scale_factor() -> f64 {
 }
 
 pub fn set_current_scale_factor(scale: f64) {
-    let safe_scale = if scale <= 0.0 { 1.0 } else { scale };
+    let safe_scale = if !scale.is_finite() || scale <= 0.0 {
+        1.0
+    } else {
+        scale
+    };
     CURRENT_SCALE_FACTOR.store(safe_scale.to_bits(), Ordering::Relaxed);
 }
 
@@ -129,7 +133,31 @@ pub fn sanitize_blur_mode(mode: &str) -> &'static str {
 
 #[cfg(target_os = "windows")]
 pub fn apply_hardware_blur(window: &tauri::WebviewWindow, mode: &str) -> Result<(), String> {
+    apply_hardware_blur_inner(window, mode, true)
+}
+
+#[cfg(target_os = "windows")]
+pub fn apply_hardware_blur_if_changed(
+    window: &tauri::WebviewWindow,
+    mode: &str,
+) -> Result<(), String> {
+    apply_hardware_blur_inner(window, mode, false)
+}
+
+#[cfg(target_os = "windows")]
+fn apply_hardware_blur_inner(
+    window: &tauri::WebviewWindow,
+    mode: &str,
+    force: bool,
+) -> Result<(), String> {
     let mode = sanitize_blur_mode(mode);
+    if !force {
+        if let Ok(current) = CURRENT_BLUR_MODE.lock() {
+            if current.as_str() == mode {
+                return Ok(());
+            }
+        }
+    }
     if let Ok(size) = window.inner_size() {
         if size.width == 0 || size.height == 0 {
             if let Ok(mut lock) = CURRENT_BLUR_MODE.lock() {

@@ -37,15 +37,12 @@ Thumbs.db
 
 # Local overrides
 *.local
-fluent-flyout-repo/
 *.exe
 .vitest/
+.tmp-icons/
 
 # Graphify knowledge graph output
 graphify-out/
-
-# Legacy empirical harness temp dirs
-test/legacy-empirical/.tmp_*/
 
 # Local agent configs and non-app artifacts
 .agents/

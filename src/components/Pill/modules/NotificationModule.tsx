@@ -3,7 +3,6 @@ import { forwardRef, useMemo, useCallback, useState, useEffect, type CSSProperti
 import type { SystemNotification } from "../../../hooks/useNotifications";
 import {
   createMicroInteractions,
-  createNotificationAnimations,
   getPillDurations,
   gpuLayerHints,
 } from "../animations";
@@ -289,64 +288,11 @@ export function formatRelativeTimeFr(timestamp: number, now: number = Date.now()
 export function useClockTick(intervalMs = 30_000): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (intervalMs <= 0) return;
     const interval = setInterval(() => setNow(Date.now()), intervalMs);
     return () => clearInterval(interval);
   }, [intervalMs]);
   return now;
-}
-
-// =============================================================================
-// Notification Indicator (Kept for compatibility)
-// =============================================================================
-
-interface NotificationIndicatorProps {
-  count: number;
-  appName: string;
-  icon?: string;
-  isNew?: boolean;
-  layoutId?: string;
-  reducedMotion?: boolean;
-}
-
-export function NotificationIndicator({
-  count,
-  appName,
-  icon,
-  isNew = false,
-  layoutId = "notification-badge",
-  reducedMotion = false,
-}: NotificationIndicatorProps) {
-  const animations = useMemo(() => createNotificationAnimations(reducedMotion), [reducedMotion]);
-  if (count === 0) return null;
-  const visuals = getAppVisuals(appName);
-
-  return (
-    <motion.div
-      {...(layoutId != null ? { layoutId } : {})}
-      className="flex items-center gap-1"
-      initial={animations.badge.initial}
-      animate={{
-        ...animations.badge.animate,
-        ...(isNew ? { scale: [1, 1.15, 1] } : {}),
-      }}
-      exit={animations.badge.exit}
-      transition={animations.spring}
-    >
-      <div className="w-5 h-5 flex items-center justify-center text-white">
-        <NotificationIcon
-          icon={icon}
-          appName={appName}
-          visuals={visuals}
-          badgeClassName={`w-5 h-5 rounded-full ${visuals.solid}`}
-          initialClassName="text-[9px]"
-          imageClassName="w-3.5 h-3.5"
-        />
-      </div>
-      <div className="bg-red-500 rounded-full px-1.5 min-w-[20px] h-[20px] flex items-center justify-center">
-        <span className="text-[11px] text-white font-medium">{count > 9 ? "9+" : count}</span>
-      </div>
-    </motion.div>
-  );
 }
 
 // =============================================================================
@@ -400,8 +346,11 @@ export const NotificationToast = forwardRef<HTMLDivElement, NotificationToastPro
         aria-label={`Notification de ${notification.appName}: ${notification.title}. Cliquer pour ouvrir.`}
         onClick={(e) => {
           e.stopPropagation();
-          onActivate?.(notification.id);
-          onDismiss();
+          if (onActivate) {
+            onActivate(notification.id);
+          } else {
+            onDismiss();
+          }
         }}
         onKeyDown={(e) => {
           if (e.key === "Escape" || e.key === "Delete") {
@@ -526,14 +475,16 @@ interface NotificationCardProps {
   onDismiss: (id: number) => void | Promise<void>;
   onActivate?: (id: number) => void;
   reducedMotion?: boolean;
+  now?: number;
 }
 
 export const NotificationCard = forwardRef<HTMLDivElement, NotificationCardProps>(function NotificationCard(
-  { notification, onDismiss, onActivate, reducedMotion = false },
+  { notification, onDismiss, onActivate, reducedMotion = false, now: nowProp },
   ref
 ) {
   const appName = resolveNotificationAppName(notification);
-  const now = useClockTick();
+  const fallbackNow = useClockTick(nowProp === undefined ? 30_000 : 0);
+  const now = nowProp ?? fallbackNow;
   const formattedTime = useMemo(
     () => formatRelativeTimeFr(notification.timestamp, now),
     [notification.timestamp, now]
@@ -680,6 +631,7 @@ export function NotificationsList({
   reducedMotion = false,
 }: NotificationsListProps) {
   const [selectedApp, setSelectedApp] = useState<string>("all");
+  const now = useClockTick(30_000);
 
   const appCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -792,6 +744,7 @@ export function NotificationsList({
               onDismiss={onDismiss}
               onActivate={onActivate}
               reducedMotion={reducedMotion}
+              now={now}
             />
           ))}
         </AnimatePresence>

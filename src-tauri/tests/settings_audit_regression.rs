@@ -41,6 +41,7 @@ static ENV_LOCK: Mutex<()> = Mutex::new(());
 struct IsolatedAppData {
     _guard: MutexGuard<'static, ()>,
     orig_appdata: Option<String>,
+    orig_xdg: Option<String>,
     dir: PathBuf,
 }
 
@@ -50,6 +51,7 @@ impl IsolatedAppData {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let orig_appdata = std::env::var("APPDATA").ok();
+        let orig_xdg = std::env::var("XDG_DATA_HOME").ok();
         let dir = std::env::temp_dir().join(format!(
             "obsidian_settings_audit_{}_{}_{}",
             suffix,
@@ -62,9 +64,11 @@ impl IsolatedAppData {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         std::env::set_var("APPDATA", &dir);
+        std::env::set_var("XDG_DATA_HOME", &dir);
         Self {
             _guard: guard,
             orig_appdata,
+            orig_xdg,
             dir,
         }
     }
@@ -84,6 +88,11 @@ impl Drop for IsolatedAppData {
             std::env::set_var("APPDATA", orig);
         } else {
             std::env::remove_var("APPDATA");
+        }
+        if let Some(ref orig) = self.orig_xdg {
+            std::env::set_var("XDG_DATA_HOME", orig);
+        } else {
+            std::env::remove_var("XDG_DATA_HOME");
         }
         let _ = fs::remove_dir_all(&self.dir);
     }

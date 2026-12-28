@@ -1,8 +1,10 @@
+pub mod error;
 pub mod fullscreen;
 pub mod paths;
 pub mod settings;
 pub mod window;
 
+pub use error::AppError;
 pub use fullscreen::*;
 pub use paths::*;
 pub use settings::*;

@@ -118,36 +118,46 @@ export function useAdaptivePolling(
       setIsDeepSleep(false);
     }
     
-    // Determine activity level based on recent activity
-    const recentActivity = activityCountRef.current;
-    if (recentActivity > 10) {
-      setActivityLevel("high");
-    } else if (recentActivity > 5) {
-      setActivityLevel("medium");
-    } else if (recentActivity > 2) {
-      setActivityLevel("low");
-    } else {
-      setActivityLevel("idle");
-    }
-    
-    // Decay activity count over time (track timer so it cleans up on unmount)
+    const scheduleIdleTimers = () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      if (deepSleepTimerRef.current) clearTimeout(deepSleepTimerRef.current);
+      idleTimerRef.current = setTimeout(() => {
+        setActivityLevel("idle");
+        activityCountRef.current = 0;
+        idleTimerRef.current = null;
+      }, fullConfig.idleThreshold);
+      deepSleepTimerRef.current = setTimeout(() => {
+        setIsDeepSleep(true);
+        setActivityLevel("idle");
+        deepSleepTimerRef.current = null;
+      }, fullConfig.deepSleepThreshold);
+    };
+
+    const resolveLevel = (count: number): ActivityLevel => {
+      if (count > 10) return "high";
+      if (count > 5) return "medium";
+      if (count > 2) return "low";
+      return "idle";
+    };
+
+    setActivityLevel(resolveLevel(activityCountRef.current));
+
+    // Decay activity count over time and keep activityLevel in sync.
     if (decayTimerRef.current) clearTimeout(decayTimerRef.current);
-    decayTimerRef.current = setTimeout(() => {
-      activityCountRef.current = Math.max(0, activityCountRef.current - 1);
-      decayTimerRef.current = null;
-    }, 5000);
-    
-    // Set idle timer
-    idleTimerRef.current = setTimeout(() => {
-      setActivityLevel("idle");
-      activityCountRef.current = 0;
-    }, fullConfig.idleThreshold);
-    
-    // Set deep sleep timer
-    deepSleepTimerRef.current = setTimeout(() => {
-      setIsDeepSleep(true);
-      setActivityLevel("idle");
-    }, fullConfig.deepSleepThreshold);
+    const scheduleDecay = () => {
+      decayTimerRef.current = setTimeout(() => {
+        activityCountRef.current = Math.max(0, activityCountRef.current - 1);
+        setActivityLevel(resolveLevel(activityCountRef.current));
+        if (activityCountRef.current > 0) {
+          scheduleDecay();
+        } else {
+          decayTimerRef.current = null;
+        }
+      }, 5000);
+    };
+    scheduleDecay();
+
+    scheduleIdleTimers();
   }, [fullConfig.idleThreshold, fullConfig.deepSleepThreshold]);
   
   // Reset idle timer (call when content becomes active)
@@ -161,7 +171,17 @@ export function useAdaptivePolling(
     }
     lastActivityRef.current = Date.now();
     setActivityLevel("medium");
-  }, []);
+    idleTimerRef.current = setTimeout(() => {
+      setActivityLevel("idle");
+      activityCountRef.current = 0;
+      idleTimerRef.current = null;
+    }, fullConfig.idleThreshold);
+    deepSleepTimerRef.current = setTimeout(() => {
+      setIsDeepSleep(true);
+      setActivityLevel("idle");
+      deepSleepTimerRef.current = null;
+    }, fullConfig.deepSleepThreshold);
+  }, [fullConfig.idleThreshold, fullConfig.deepSleepThreshold]);
   
   // Cleanup on unmount
   useEffect(() => {

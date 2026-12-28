@@ -324,7 +324,7 @@ fn refresh_and_emit(dir: &Path, app: Option<&AppHandle>) -> Vec<DownloadActivity
         items.sort_by(|a, b| a.file_name.cmp(&b.file_name));
         snapshot = items.clone();
 
-        if guard.last_emitted != items {
+        if app.is_some() && guard.last_emitted != items {
             guard.last_emitted = items;
             emitted_items = Some(snapshot.clone());
         }
@@ -357,21 +357,28 @@ mod win {
 
             let _ = refresh_and_emit(&downloads_dir, Some(&app));
 
-            // Active throughput/expiry loop (runs slowly when idle, fast when active transfers exist)
+            // Active throughput/expiry sampler (only polls quickly when active transfers exist)
             let sampler_dir = downloads_dir.clone();
             let sampler_app = app.clone();
             std::thread::spawn(move || loop {
-                // Refresh before every sleep, including while idle, so a
-                // short transfer cannot be missed between notification batches.
-                let _ = refresh_and_emit(&sampler_dir, Some(&sampler_app));
+                if crate::services::global_supervisor().is_shutdown_requested() {
+                    break;
+                }
+                if !crate::services::global_supervisor().is_downloads_enabled() {
+                    std::thread::sleep(std::time::Duration::from_secs(5));
+                    continue;
+                }
                 let has_pending = tracker_lock()
                     .lock()
                     .map(|g| !g.last_emitted.is_empty())
                     .unwrap_or(false);
+                if has_pending {
+                    let _ = refresh_and_emit(&sampler_dir, Some(&sampler_app));
+                }
                 std::thread::sleep(if has_pending {
-                    std::time::Duration::from_millis(500)
+                    std::time::Duration::from_millis(750)
                 } else {
-                    std::time::Duration::from_secs(2)
+                    std::time::Duration::from_secs(5)
                 });
             });
 
@@ -382,11 +389,9 @@ mod win {
                 .chain(std::iter::once(0))
                 .collect();
 
+            let mut retry_delay = std::time::Duration::from_millis(250);
             loop {
-                // Rescans happen before every retry, but bound the reopen rate
-                // so a permanently unavailable directory cannot cause a tight
-                // CPU/log spin. This is 100 ms, not the old 2–5 s penalty.
-                std::thread::sleep(std::time::Duration::from_millis(100));
+                std::thread::sleep(retry_delay);
                 unsafe {
                     let handle = match CreateFileW(
                         PCWSTR(wide_dir.as_ptr()),
@@ -397,12 +402,17 @@ mod win {
                         FILE_FLAG_BACKUP_SEMANTICS,
                         None,
                     ) {
-                        Ok(h) => h,
+                        Ok(h) => {
+                            retry_delay = std::time::Duration::from_millis(250);
+                            h
+                        }
                         Err(error) => {
                             let _ = refresh_and_emit(&downloads_dir, Some(&app));
                             log::warn!(
-                                "Downloads watcher open failed: {error}; rescanned and retrying"
+                                "Downloads watcher open failed: {error}; retrying in {:?}",
+                                retry_delay
                             );
+                            retry_delay = (retry_delay * 2).min(std::time::Duration::from_secs(30));
                             continue;
                         }
                     };
@@ -410,8 +420,6 @@ mod win {
                     let mut buffer = [0u8; 4096];
 
                     loop {
-                        // Do not let a failed/empty read reuse a previous batch's
-                        // byte count when validating the notification buffer.
                         let mut bytes_returned = 0u32;
                         let result = ReadDirectoryChangesW(
                             handle,
@@ -429,16 +437,12 @@ mod win {
                             Ok(()) => {
                                 let policy =
                                     directory_notification_policy(&buffer, bytes_returned as usize);
-                                // A successful read still refreshes exactly as
-                                // before; an incomplete batch also reopens now.
                                 let _ = refresh_and_emit(&downloads_dir, Some(&app));
                                 if policy == DirectoryNotificationPolicy::RescanAndReopen {
                                     break;
                                 }
                             }
                             Err(error) => {
-                                // ERROR_NOTIFY_ENUM_DIR and every other watcher
-                                // error can lose events, so rescan before reopening.
                                 let _ = refresh_and_emit(&downloads_dir, Some(&app));
                                 if error.code() == HRESULT::from_win32(ERROR_NOTIFY_ENUM_DIR.0) {
                                     log::warn!(
@@ -482,6 +486,13 @@ pub fn setup_downloads_watcher(app: &AppHandle) {
     }
 }
 
+fn strip_windows_verbatim_prefix(path: &std::path::Path) -> String {
+    let raw = path.to_string_lossy();
+    raw.strip_prefix(r"\\?\")
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| raw.into_owned())
+}
+
 #[tauri::command(async)]
 pub fn open_downloads_target(path: Option<String>) -> Result<(), String> {
     let Some(downloads_dir) = resolve_downloads_dir() else {
@@ -497,7 +508,8 @@ pub fn open_downloads_target(path: Option<String>) -> Result<(), String> {
             let candidate = PathBuf::from(target_str);
             if let Ok(canon_file) = candidate.canonicalize() {
                 if canon_file.starts_with(&canonical_dir) && canon_file.is_file() {
-                    let select_arg = format!("/select,{}", canon_file.display());
+                    let clean_file = strip_windows_verbatim_prefix(&canon_file);
+                    let select_arg = format!("/select,{clean_file}");
                     std::process::Command::new("explorer.exe")
                         .arg(select_arg)
                         .spawn()
@@ -507,7 +519,7 @@ pub fn open_downloads_target(path: Option<String>) -> Result<(), String> {
             }
         }
         std::process::Command::new("explorer.exe")
-            .arg(&canonical_dir)
+            .arg(strip_windows_verbatim_prefix(&canonical_dir))
             .spawn()
             .map_err(|e| format!("Failed to open Downloads folder: {}", e))?;
         Ok(())

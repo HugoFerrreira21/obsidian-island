@@ -28,22 +28,18 @@ export function SeekBar({ timeline, isPlaying = false, onSeek }: SeekBarProps) {
     setLivePositionMs(timeline.positionMs);
   }, [timeline]);
 
+  const livePositionRef = useRef(livePositionMs);
+  livePositionRef.current = livePositionMs;
+
   useEffect(() => {
     if (!isPlaying || isDragging || timeline.durationMs <= 0) return;
-    anchorRef.current = { baseMs: livePositionMs, wallMs: Date.now() };
-    let rafId = 0;
-    let lastTick = 0;
-    const step = (now: number) => {
-      if (now - lastTick >= 250) {
-        lastTick = now;
-        const elapsed = Math.max(0, Date.now() - anchorRef.current.wallMs);
-        const nextPos = Math.min(timeline.durationMs, anchorRef.current.baseMs + elapsed);
-        setLivePositionMs(nextPos);
-      }
-      rafId = requestAnimationFrame(step);
-    };
-    rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
+    anchorRef.current = { baseMs: livePositionRef.current, wallMs: Date.now() };
+    const intervalId = window.setInterval(() => {
+      const elapsed = Math.max(0, Date.now() - anchorRef.current.wallMs);
+      const nextPos = Math.min(timeline.durationMs, anchorRef.current.baseMs + elapsed);
+      setLivePositionMs(nextPos);
+    }, 250);
+    return () => window.clearInterval(intervalId);
   }, [isPlaying, isDragging, timeline.durationMs]);
 
   const progress = isDragging
@@ -58,6 +54,7 @@ export function SeekBar({ timeline, isPlaying = false, onSeek }: SeekBarProps) {
       e.preventDefault();
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
       const rect = barRef.current.getBoundingClientRect();
+      if (rect.width <= 0) return;
       const pos = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
       setDragPosition(pos);
       isDraggingRef.current = true;
@@ -69,6 +66,7 @@ export function SeekBar({ timeline, isPlaying = false, onSeek }: SeekBarProps) {
   const handlePointerMove = useCallback((e: React.PointerEvent) => {
     if (!isDraggingRef.current || !barRef.current) return;
     const rect = barRef.current.getBoundingClientRect();
+    if (rect.width <= 0) return;
     const pos = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     setDragPosition(pos);
   }, []);
@@ -180,7 +178,7 @@ export function SeekBar({ timeline, isPlaying = false, onSeek }: SeekBarProps) {
         />
         {timeline.canSeek && (
           <div
-            className="absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+            className="absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-white rounded-full opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity"
             style={{
               left: `calc(${progress * 100}% - 5px)`,
               opacity: isDragging ? 1 : undefined,

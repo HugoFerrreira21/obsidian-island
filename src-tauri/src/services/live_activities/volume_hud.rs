@@ -16,8 +16,8 @@ pub fn scalar_to_percent(scalar: f32) -> u32 {
 }
 
 pub fn step_volume_percent(current: u32, delta: i32) -> u32 {
-    let next = (current as i32) + delta;
-    next.clamp(0, 100) as u32
+    let clamped_current = current.min(100) as i32;
+    clamped_current.saturating_add(delta).clamp(0, 100) as u32
 }
 
 #[cfg(target_os = "windows")]
@@ -62,7 +62,7 @@ mod win {
                 }
             }
 
-            if should_emit {
+            if should_emit && crate::services::global_supervisor().is_volume_hud_enabled() {
                 let _ = self.app.emit("live-volume-changed", payload);
             }
             Ok(())
@@ -159,6 +159,18 @@ mod win {
                 EndpointVolumeCallback { app: app.clone() }.into();
 
             loop {
+                if crate::services::global_supervisor().is_shutdown_requested() {
+                    if let Some(prev) = active_vol.take() {
+                        unsafe {
+                            let _ = prev.UnregisterControlChangeNotify(&callback);
+                        }
+                    }
+                    break;
+                }
+                if !crate::services::global_supervisor().is_volume_hud_enabled() {
+                    std::thread::sleep(std::time::Duration::from_secs(5));
+                    continue;
+                }
                 unsafe {
                     if let Ok(enumerator) = CoCreateInstance::<_, IMMDeviceEnumerator>(
                         &MMDeviceEnumerator,

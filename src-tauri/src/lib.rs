@@ -23,6 +23,7 @@ pub use services::media::{
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    services::install_panic_hook();
     let mut builder = tauri::Builder::default();
 
     #[cfg(desktop)]
@@ -46,7 +47,7 @@ pub fn run() {
         ));
     }
 
-    builder
+    let app = builder
         .invoke_handler(tauri::generate_handler![
             // Core: Window, sizing, hit-testing, blur, scale, multi-monitor
             core::window::set_click_through,
@@ -64,6 +65,7 @@ pub fn run() {
             core::window::get_window_blur_mode,
             core::window::get_scale_factor,
             core::window::open_settings_window,
+            core::window::notify_window_width,
             // Core: Fullscreen & foreground detection
             core::fullscreen::is_foreground_fullscreen,
             core::fullscreen::get_foreground_app,
@@ -135,6 +137,12 @@ pub fn run() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+
+    app.run(|_app_handle, event| {
+        if let tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit = event {
+            services::global_supervisor().request_shutdown();
+        }
+    });
 }

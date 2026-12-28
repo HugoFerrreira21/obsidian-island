@@ -96,11 +96,23 @@ export const SETTINGS_CATEGORIES: SettingsCategoryItem[] = [
 
 export function SettingsWindow() {
   const { settings, isLoaded, updateSettings, resetSettings, reload, saveError } = useSettings();
-  const spotifyPlayer = useSpotifyPlayer({ enabled: true, isExpanded: true });
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>(() => {
     const initial =
       typeof window !== "undefined" ? window.__OBSIDIAN_ISLAND_SETTINGS_CATEGORY__ : undefined;
     return isValidSettingsCategory(initial) ? initial : "appearance";
+  });
+  const [isDocumentVisible, setIsDocumentVisible] = useState<boolean>(() =>
+    typeof document === "undefined" ? true : !document.hidden
+  );
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onVisibilityChange = () => setIsDocumentVisible(!document.hidden);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, []);
+  const spotifyPlayer = useSpotifyPlayer({
+    enabled: isDocumentVisible && activeCategory === "media",
+    isExpanded: isDocumentVisible && activeCategory === "media",
   });
   const [horizontalOffset, setHorizontalOffset] = useState<number>(
     () => settings.window?.x_offset ?? 0
@@ -233,7 +245,7 @@ export function SettingsWindow() {
 
   const activeCategoryMeta =
     SETTINGS_CATEGORIES.find((c) => c.id === activeCategory) ?? SETTINGS_CATEGORIES[0];
-  const accentColor = settings.appearance?.accent_color || "#5839F2";
+  const accentColor = settings.appearance?.accent_color || "#EB0028";
 
   return (
     <div

@@ -1,11 +1,14 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { isTauriAvailable, tauriInvoke } from "../lib/tauri";
+import { createLogger } from "../lib/logger";
 import {
   type AppSettings,
   type DeepPartial,
   SETTINGS_DEFAULTS,
 } from "../types/settings";
+
+const logger = createLogger("useSettings");
 
 export * from "../types/settings";
 
@@ -57,6 +60,18 @@ export function deepMerge<T>(base: T, patch: DeepPartial<T>): T {
   return result as T;
 }
 
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableStringify(item)).join(",")}]`;
+  }
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(",")}}`;
+}
+
 function diffLeaves(base: unknown, patch: unknown): unknown {
   if (isPlainObject(base) && isPlainObject(patch)) {
     const out: Record<string, unknown> = {};
@@ -69,13 +84,13 @@ function diffLeaves(base: unknown, patch: unknown): unknown {
         if (isPlainObject(nested) && Object.keys(nested).length > 0) {
           out[key] = nested;
         }
-      } else if (JSON.stringify(baseValue) !== JSON.stringify(patchValue)) {
+      } else if (stableStringify(baseValue) !== stableStringify(patchValue)) {
         out[key] = patchValue;
       }
     }
     return out;
   }
-  return JSON.stringify(base) === JSON.stringify(patch) ? undefined : patch;
+  return stableStringify(base) === stableStringify(patch) ? undefined : patch;
 }
 
 /**
@@ -157,7 +172,7 @@ export function useSettings(): UseSettingsReturn {
       ) {
         const merged = deepMerge(SETTINGS_DEFAULTS, loaded as DeepPartial<AppSettings>);
         lastPersistedRef.current = merged;
-        lastSavedSnapshotRef.current = JSON.stringify(merged);
+        lastSavedSnapshotRef.current = stableStringify(merged);
         applySettings(merged);
       }
       setSaveError(null);
@@ -165,7 +180,7 @@ export function useSettings(): UseSettingsReturn {
       if (mountedRef.current && loadRevision === loadRevisionRef.current) {
         const message = getErrorMessage(error);
         setSaveError(message);
-        console.warn("[useSettings] Failed to load settings; using defaults", error);
+        logger.warn("Failed to load settings; using defaults", error);
       }
     } finally {
       if (mountedRef.current && loadRevision === loadRevisionRef.current) {
@@ -188,14 +203,14 @@ export function useSettings(): UseSettingsReturn {
     queuedExternalRef.current = null;
 
     // Echo of a save this window already knows about: nothing to do.
-    if (JSON.stringify(queued) === lastSavedSnapshotRef.current) return;
+    if (stableStringify(queued) === lastSavedSnapshotRef.current) return;
 
     const revision = revisionRef.current;
     let loaded: AppSettings | null = null;
     try {
       loaded = await tauriInvoke<AppSettings>("load_settings");
     } catch (error) {
-      console.warn("[useSettings] Failed to refresh settings after external update", error);
+      logger.warn("Failed to refresh settings after external update", error);
     }
     if (!mountedRef.current) return;
 
@@ -211,7 +226,7 @@ export function useSettings(): UseSettingsReturn {
     // newer external state with their stale results.
     revisionRef.current += 1;
     lastPersistedRef.current = merged;
-    lastSavedSnapshotRef.current = JSON.stringify(merged);
+    lastSavedSnapshotRef.current = stableStringify(merged);
     applySettings(merged);
     setSaveError(null);
   }, [applySettings, hasPendingWork]);
@@ -240,11 +255,16 @@ export function useSettings(): UseSettingsReturn {
               savedViaPatch = true;
             }
           } catch (patchError) {
-            // Backend without patch_settings (not registered yet) or a
-            // rejected patch: degrade to the legacy full-snapshot save.
-            patchAvailableRef.current = false;
-            console.warn(
-              "[useSettings] patch_settings unavailable; falling back to save_settings",
+            const msg = getErrorMessage(patchError).toLowerCase();
+            if (
+              msg.includes("command patch_settings not found") ||
+              msg.includes("not allowed") ||
+              msg.includes("unknown command")
+            ) {
+              patchAvailableRef.current = false;
+            }
+            logger.warn(
+              "patch_settings failed; falling back to save_settings for this write",
               patchError
             );
           }
@@ -253,10 +273,10 @@ export function useSettings(): UseSettingsReturn {
           await tauriInvoke("save_settings", { settings: persisted });
         }
         lastPersistedRef.current = persisted;
-        lastSavedSnapshotRef.current = JSON.stringify(persisted);
+        lastSavedSnapshotRef.current = stableStringify(persisted);
       } catch (error) {
         const message = getErrorMessage(error);
-        console.warn("[useSettings] Failed to save settings", error);
+        logger.warn("Failed to save settings", error);
         if (mountedRef.current) {
           setSaveError(message);
           // Never roll back a newer edit made while this IPC was in flight.

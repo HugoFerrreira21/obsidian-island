@@ -40,17 +40,35 @@ impl Default for HitTestShape {
 
 impl HitTestShape {
     pub fn normalized(&self) -> Self {
-        let width = self.width.max(0.0);
-        let height = self.height.max(0.0);
+        let width = if self.width.is_finite() {
+            self.width.max(0.0)
+        } else {
+            0.0
+        };
+        let height = if self.height.is_finite() {
+            self.height.max(0.0)
+        } else {
+            0.0
+        };
         let max_radius = (width.min(height)) / 2.0;
-        let border_radius = self.border_radius.max(0.0).min(max_radius);
-        let top_offset = self.top_offset.max(0.0);
+        let raw_radius = if self.border_radius.is_finite() {
+            self.border_radius
+        } else {
+            0.0
+        };
+        let border_radius = raw_radius.max(0.0).min(max_radius);
+        let top_offset = if self.top_offset.is_finite() {
+            self.top_offset.max(0.0)
+        } else {
+            0.0
+        };
+        let x_offset = self.x_offset.filter(|v| v.is_finite());
         Self {
             width,
             height,
             border_radius,
             top_offset,
-            x_offset: self.x_offset,
+            x_offset,
         }
     }
 }

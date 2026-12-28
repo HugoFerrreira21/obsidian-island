@@ -37,6 +37,23 @@ export const springConfig = {
   },
 };
 
+export function scaleSpringForSpeed(
+  base: { type: "spring"; stiffness: number; damping: number; mass: number },
+  animationSpeed: number | undefined
+) {
+  const speed =
+    typeof animationSpeed === "number" && Number.isFinite(animationSpeed)
+      ? Math.max(0.5, Math.min(2.5, animationSpeed))
+      : 1.0;
+  if (Math.abs(speed - 1.0) < 0.01) return base;
+  return {
+    type: "spring" as const,
+    stiffness: Math.round(base.stiffness * speed * speed),
+    damping: Math.round(base.damping * speed),
+    mass: base.mass,
+  };
+}
+
 export function getPillDurations(reducedMotion: boolean) {
   return {
     fast: reducedMotion ? 0.05 : 0.15,

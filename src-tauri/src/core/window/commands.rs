@@ -28,6 +28,11 @@ use super::state::{
     set_current_x_offset_live,
 };
 use super::state::{sanitize_blur_mode, CURRENT_BLUR_MODE};
+#[cfg(desktop)]
+use std::sync::atomic::{AtomicBool, Ordering};
+
+#[cfg(desktop)]
+static SETTINGS_WINDOW_SPAWNING: AtomicBool = AtomicBool::new(false);
 
 pub fn sanitize_settings_category(category: Option<&str>) -> Option<String> {
     let raw = category?;
@@ -67,13 +72,25 @@ pub fn open_settings_window(app: tauri::AppHandle, category: Option<String>) -> 
         return Ok(());
     }
 
+    if SETTINGS_WINDOW_SPAWNING.swap(true, Ordering::AcqRel) {
+        return Ok(());
+    }
+
     let handle = app.clone();
     // WebviewWindowBuilder::build dispatches to the event loop and waits for
     // completion. Calling it on the event-loop thread can deadlock WebView2
     // initialization, so the builder must run on a worker thread.
-    std::thread::Builder::new()
+    let spawn_res = std::thread::Builder::new()
         .name("settings-window".to_string())
         .spawn(move || {
+            struct SpawnReset;
+            impl Drop for SpawnReset {
+                fn drop(&mut self) {
+                    SETTINGS_WINDOW_SPAWNING.store(false, Ordering::Release);
+                }
+            }
+            let _reset = SpawnReset;
+
             if let Some(w) = handle.get_webview_window("settings") {
                 let _ = w.show();
                 let _ = w.unminimize();
@@ -154,8 +171,12 @@ pub fn open_settings_window(app: tauri::AppHandle, category: Option<String>) -> 
                     log::error!("Failed to create the settings webview window: {error}");
                 }
             }
-        })
-        .map_err(|e| format!("Failed to spawn settings window thread: {}", e))?;
+        });
+
+    if let Err(e) = spawn_res {
+        SETTINGS_WINDOW_SPAWNING.store(false, Ordering::Release);
+        return Err(format!("Failed to spawn settings window thread: {}", e));
+    }
 
     Ok(())
 }
@@ -192,7 +213,7 @@ pub fn get_window_blur_mode() -> Result<String, String> {
     let mode = CURRENT_BLUR_MODE
         .lock()
         .map(|m| m.clone())
-        .unwrap_or_else(|_| "Acrylic".to_string());
+        .unwrap_or_else(|_| "None".to_string());
     Ok(mode)
 }
 
@@ -205,21 +226,32 @@ pub fn set_x_offset(
     width: Option<f64>,
 ) -> Result<(), String> {
     let pill_window = resolve_pill_window(&window);
-    set_current_x_offset_live(x_offset, persist.unwrap_or(false));
-    emit_global_event("obsidian://x_offset_updated", get_current_x_offset());
+    let monitor = get_target_monitor(&pill_window)?;
+    let sf = monitor.scale_factor();
+    let scale_factor = if !sf.is_finite() || sf <= 0.0 {
+        1.0
+    } else {
+        sf
+    };
+    set_current_scale_factor(scale_factor);
     let logical_width = match width {
         Some(w) if w.is_finite() && w > 0.0 => w,
         _ => {
-            let monitor = get_target_monitor(&pill_window)?;
-            let sf = monitor.scale_factor();
-            let scale_factor = if sf <= 0.0 { 1.0 } else { sf };
-            set_current_scale_factor(scale_factor);
             let size = pill_window
                 .outer_size()
                 .map_err(|e| format!("Failed to get window size: {}", e))?;
             size.width as f64 / scale_factor
         }
     };
+    let monitor_logical_w = monitor.size().width as f64 / scale_factor;
+    let max_abs_offset = ((monitor_logical_w - logical_width) / 2.0 - 12.0).max(0.0);
+    let safe_offset = if x_offset.is_finite() {
+        x_offset.clamp(-max_abs_offset, max_abs_offset)
+    } else {
+        0.0
+    };
+    set_current_x_offset_live(safe_offset, persist.unwrap_or(false));
+    emit_global_event("obsidian://x_offset_updated", get_current_x_offset());
     recenter_pill(&pill_window, logical_width)
 }
 
@@ -242,7 +274,7 @@ pub fn resize_and_center(
     height: f64,
     x_offset: Option<f64>,
 ) -> Result<(), String> {
-    if width <= 0.0 || height <= 0.0 {
+    if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
         return Err("Invalid dimensions".to_string());
     }
     if let Some(offset) = x_offset {
@@ -253,19 +285,22 @@ pub fn resize_and_center(
         .map_err(|e| format!("Failed to resize: {}", e))?;
 
     let _ = recenter_pill(&window, width);
+    Ok(())
+}
 
-    #[cfg(target_os = "windows")]
-    {
-        let current_mode = CURRENT_BLUR_MODE
-            .lock()
-            .map(|m| m.clone())
-            .unwrap_or_else(|_| "None".to_string());
-        if current_mode != "None" {
-            if let Some(webview_win) = window.app_handle().get_webview_window(window.label()) {
-                let _ = apply_hardware_blur(&webview_win, &current_mode);
-            }
-        }
+#[cfg(desktop)]
+#[tauri::command]
+pub fn notify_window_width(width: f64) -> Result<(), String> {
+    if !width.is_finite() || width <= 0.0 {
+        return Err("Invalid width".to_string());
     }
+    emit_global_event("obsidian://window_width_updated", width.clamp(1.0, 8192.0));
+    Ok(())
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+pub fn notify_window_width(_width: f64) -> Result<(), String> {
     Ok(())
 }
 
@@ -297,7 +332,7 @@ pub fn set_click_through(_window: tauri::Window, _ignore: bool) -> Result<(), St
 #[cfg(desktop)]
 #[tauri::command]
 pub fn resize_window(window: tauri::Window, width: f64, height: f64) -> Result<(), String> {
-    if width <= 0.0 || height <= 0.0 {
+    if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
         return Err("Invalid dimensions".to_string());
     }
     window
@@ -323,7 +358,11 @@ pub fn position_window(window: tauri::Window) -> Result<(), String> {
     }
     let monitor = get_target_monitor(&window)?;
     let sf = monitor.scale_factor();
-    let scale_factor = if sf <= 0.0 { 1.0 } else { sf };
+    let scale_factor = if !sf.is_finite() || sf <= 0.0 {
+        1.0
+    } else {
+        sf
+    };
     set_current_scale_factor(scale_factor);
     let window_size = window
         .outer_size()

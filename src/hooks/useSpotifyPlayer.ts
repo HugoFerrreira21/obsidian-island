@@ -157,13 +157,6 @@ export function useSpotifyPlayer({
     }
   }, []);
 
-  const saveClientId = useCallback(
-    async (clientId: string) => {
-      await runAction("spotify_save_client_id", { clientId });
-    },
-    [runAction]
-  );
-
   const startAuth = useCallback(async (clientId: string) => {
     if (!isTauriAvailable()) return;
     setIsBusy(true);
@@ -220,7 +213,6 @@ export function useSpotifyPlayer({
     isBusy,
     error: actionError ?? state.error,
     refresh,
-    saveClientId,
     startAuth,
     disconnect,
     toggleShuffle,

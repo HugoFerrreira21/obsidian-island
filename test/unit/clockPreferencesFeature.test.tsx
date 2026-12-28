@@ -64,9 +64,7 @@ describe("configurable idle clock", () => {
     fireEvent.click(screen.getByTestId("clock-format-12h"));
     expect(updateSettings).toHaveBeenLastCalledWith({
       layout: {
-        ...SETTINGS_DEFAULTS.layout,
         idle_indicators: {
-          ...SETTINGS_DEFAULTS.layout.idle_indicators,
           clock_format: "12h",
         },
       },
@@ -75,9 +73,7 @@ describe("configurable idle clock", () => {
     fireEvent.click(screen.getByTestId("idle-clock-date-toggle"));
     expect(updateSettings).toHaveBeenLastCalledWith({
       layout: {
-        ...SETTINGS_DEFAULTS.layout,
         idle_indicators: {
-          ...SETTINGS_DEFAULTS.layout.idle_indicators,
           clock_date: true,
         },
       },
@@ -86,9 +82,7 @@ describe("configurable idle clock", () => {
     fireEvent.click(screen.getByTestId("idle-clock-toggle"));
     expect(updateSettings).toHaveBeenLastCalledWith({
       layout: {
-        ...SETTINGS_DEFAULTS.layout,
         idle_indicators: {
-          ...SETTINGS_DEFAULTS.layout.idle_indicators,
           clock: false,
         },
       },

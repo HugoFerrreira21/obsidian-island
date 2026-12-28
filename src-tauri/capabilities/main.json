@@ -6,7 +6,6 @@
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
-    "core:event:allow-emit",
     "allow-set-click-through",
     "allow-position-window",
     "allow-resize-and-center",
@@ -16,6 +15,7 @@
     "allow-end-x-drag",
     "allow-set-hit-test-shape",
     "allow-open-settings-window",
+    "allow-notify-window-width",
     "allow-is-foreground-fullscreen",
     "allow-load-settings",
     "allow-save-settings",

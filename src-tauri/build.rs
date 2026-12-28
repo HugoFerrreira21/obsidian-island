@@ -15,6 +15,7 @@ const APP_COMMANDS: &[&str] = &[
     "get_window_blur_mode",
     "get_scale_factor",
     "open_settings_window",
+    "notify_window_width",
     // Core: fullscreen, foreground detection and settings persistence.
     "is_foreground_fullscreen",
     "get_foreground_app",

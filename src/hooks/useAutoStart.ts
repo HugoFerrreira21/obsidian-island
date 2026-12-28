@@ -1,5 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { tauriInvoke } from "../lib/tauri";
+import { createLogger } from "../lib/logger";
+
+const logger = createLogger("useAutoStart");
 
 // =============================================================================
 // Types
@@ -29,7 +32,7 @@ export function useAutoStart(): UseAutoStartReturn {
       }
     } catch (e) {
       // Backend unavailable: leave current state rather than spinning forever.
-      console.warn("[useAutoStart] Failed to check autostart status", e);
+      logger.warn("Failed to check autostart status", e);
     } finally {
       setIsLoading(false);
     }
@@ -52,7 +55,7 @@ export function useAutoStart(): UseAutoStartReturn {
         setIsEnabled(enabled);
       }
     } catch (e) {
-      console.warn("[useAutoStart] Failed to change autostart setting", e);
+      logger.warn("Failed to change autostart setting", e);
       throw e;
     } finally {
       setIsLoading(false);

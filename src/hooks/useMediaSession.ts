@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { platformApi } from "../lib/platform";
+import { extractDominantColorFromThumbnail, rgbToHex } from "../lib/albumAmbilight";
 import { useGracefulDegradation } from "./useGracefulDegradation";
 import { createLogger } from "../lib/logger";
 
@@ -33,42 +34,8 @@ export interface MediaPlaybackInfo {
   shuffleSupported: boolean;
 }
 
-export interface MediaUpdatePayload {
-  media: {
-    title: string;
-    artist: string;
-    album?: string | null;
-    album_art?: string | null;
-    accent_color?: [number, number, number] | null;
-    genres?: string[];
-    app_name?: string | null;
-    appName?: string | null;
-    source_app_id?: string | null;
-    sourceAppId?: string | null;
-    is_playing?: boolean;
-    isPlaying?: boolean;
-  } | null;
-  timeline: {
-    position_ms: number;
-    duration_ms: number;
-    last_updated_at?: number;
-    can_seek?: boolean;
-  } | null;
-  playback_info: {
-    status?: "Playing" | "Paused" | "Stopped" | "Closed" | string;
-    is_playing?: boolean;
-    isPlaying?: boolean;
-    can_play?: boolean;
-    can_pause?: boolean;
-    can_skip_next?: boolean;
-    can_skip_previous?: boolean;
-    shuffle_enabled?: boolean;
-    is_shuffle?: boolean;
-    repeat_mode?: "None" | "Track" | "List" | "none" | "track" | "list" | string;
-    repeat_supported?: boolean;
-    shuffle_supported?: boolean;
-  } | null;
-}
+export type { MediaUpdatePayload } from "../types/ipc";
+import type { MediaUpdatePayload } from "../types/ipc";
 
 export interface TrackItem {
   title: string;
@@ -294,7 +261,7 @@ export function useMediaSession(
     }
     if (rawMedia.accent_color && rawMedia.accent_color.length === 3) {
       const [r, g, b] = rawMedia.accent_color;
-      const hex = `#${[r, g, b].map((c) => Math.max(0, Math.min(255, c)).toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+      const hex = rgbToHex(r, g, b).toUpperCase();
       setBoundedCacheEntry(accentCacheRef.current, key, hex, ACCENT_CACHE_MAX_ENTRIES);
     }
 
@@ -303,6 +270,19 @@ export function useMediaSession(
     const nextAccent = accentCacheRef.current.get(key) ?? null;
     setThumbnail((prev) => (prev === nextThumbnail ? prev : nextThumbnail));
     setAccentColor((prev) => (prev === nextAccent ? prev : nextAccent));
+
+    // When backend omits accent_color (JPEG/WebP/GIF covers without native decoder),
+    // compute genuine Ambilight via the WebView2 canvas decoder.
+    if (nextThumbnail && !nextAccent) {
+      void extractDominantColorFromThumbnail(nextThumbnail).then((hex) => {
+        if (!hex) return;
+        const normalizedHex = hex.toUpperCase();
+        setBoundedCacheEntry(accentCacheRef.current, key, normalizedHex, ACCENT_CACHE_MAX_ENTRIES);
+        if (currentTrackRef.current && getMediaCacheKey(currentTrackRef.current.title, currentTrackRef.current.artist, currentTrackRef.current.appName) === key) {
+          setAccentColor((prev) => (prev === normalizedHex ? prev : normalizedHex));
+        }
+      });
+    }
 
     const currentItem: TrackItem = {
       title: transformed.title,

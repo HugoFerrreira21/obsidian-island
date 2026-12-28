@@ -18,7 +18,9 @@ export function computeReactiveBarHeight(barIndex: number, audioLevel: number): 
   return Math.round((3 + clamped * 11 * weight) * 10) / 10;
 }
 
-export function MediaIndicator({ isPlaying, color = "#5839F2", audioLevel }: MediaIndicatorProps) {
+const MAX_BAR_HEIGHT = 14;
+
+export function MediaIndicator({ isPlaying, color = "#EB0028", audioLevel }: MediaIndicatorProps) {
   const isLiveAudioReactive =
     isPlaying && typeof audioLevel === "number" && Number.isFinite(audioLevel) && audioLevel > 0.01;
 
@@ -32,23 +34,23 @@ export function MediaIndicator({ isPlaying, color = "#5839F2", audioLevel }: Med
       {[0, 1, 2, 3].map((i) => (
         <motion.div
           key={i}
-          className="w-[2.5px] rounded-full"
+          className="w-[2.5px] h-[14px] rounded-full origin-bottom"
           style={{
             backgroundColor: color,
             ...gpuLayerHints.transform,
           }}
           animate={{
-            height: isLiveAudioReactive
-              ? `${computeReactiveBarHeight(i, audioLevel!)}px`
+            scaleY: isLiveAudioReactive
+              ? computeReactiveBarHeight(i, audioLevel!) / MAX_BAR_HEIGHT
               : isPlaying
               ? [
-                  `${4 + (i % 2) * 3}px`,
-                  `${13 - (i % 3) * 2}px`,
-                  `${6 + (i % 2) * 4}px`,
-                  `${14 - (i % 2) * 3}px`,
-                  `${4 + (i % 2) * 3}px`,
+                  (4 + (i % 2) * 3) / MAX_BAR_HEIGHT,
+                  (13 - (i % 3) * 2) / MAX_BAR_HEIGHT,
+                  (6 + (i % 2) * 4) / MAX_BAR_HEIGHT,
+                  (14 - (i % 2) * 3) / MAX_BAR_HEIGHT,
+                  (4 + (i % 2) * 3) / MAX_BAR_HEIGHT,
                 ]
-              : "3px",
+              : 3 / MAX_BAR_HEIGHT,
           }}
           transition={
             isLiveAudioReactive

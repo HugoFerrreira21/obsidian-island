@@ -1,5 +1,7 @@
 import type { ChangeEvent } from "react";
 import type { AppSettings } from "../../../types/settings";
+import { SegmentedControl } from "../../ui/SegmentedControl";
+import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { ACCENT_SWATCHES, type UpdateSettingsFn } from "./settingsFormat";
 
 export interface AppearanceSectionProps {
@@ -44,14 +46,11 @@ export function AppearanceSection({
   const clockEnabled = idleClock.clock !== false;
   const clockFormat = idleClock.clock_format === "12h" ? "12h" : "24h";
   const clockDate = idleClock.clock_date === true;
+  const accentColor = settings.appearance.accent_color || "#EB0028";
   const updateIdleClock = (patch: Partial<AppSettings["layout"]["idle_indicators"]>) => {
     void updateSettings({
       layout: {
-        ...settings.layout,
-        idle_indicators: {
-          ...idleClock,
-          ...patch,
-        },
+        idle_indicators: patch,
       },
     });
   };
@@ -68,36 +67,17 @@ export function AppearanceSection({
           <div className="text-[12px] font-medium text-white/85">Mode d'affichage</div>
           <div className="text-[10px] text-white/45">Îlot flottant ou encoche bordée</div>
         </div>
-        <div
-          className="inline-flex rounded-lg bg-white/[0.06] p-0.5 border border-white/[0.08]"
-          role="radiogroup"
-          aria-label="Mode d'affichage"
-        >
-          <button
-            type="button"
-            role="radio"
-            aria-checked={mode === "island"}
-            data-testid="mode-island"
-            onClick={() => handleModeChange("island")}
-            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${
-              mode === "island" ? "bg-white/20 text-white shadow-sm" : "text-white/50 hover:text-white/80"
-            }`}
-          >
-            Îlot
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={mode === "notch"}
-            data-testid="mode-notch"
-            onClick={() => handleModeChange("notch")}
-            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${
-              mode === "notch" ? "bg-white/20 text-white shadow-sm" : "text-white/50 hover:text-white/80"
-            }`}
-          >
-            Encoche
-          </button>
-        </div>
+        <SegmentedControl
+          mode="radiogroup"
+          ariaLabel="Mode d'affichage"
+          value={mode}
+          onChange={handleModeChange}
+          accentColor={accentColor}
+          options={[
+            { value: "island", label: "Îlot", testId: "mode-island" },
+            { value: "notch", label: "Encoche", testId: "mode-notch" },
+          ]}
+        />
       </div>
 
       {/* Opacity Slider */}
@@ -134,7 +114,7 @@ export function AppearanceSection({
           <div className="flex items-center gap-1.5">
             <span
               className="w-3.5 h-3.5 rounded-full border border-white/20"
-              style={{ backgroundColor: settings.appearance.accent_color }}
+              style={{ backgroundColor: accentColor }}
               aria-hidden="true"
             />
             <input
@@ -151,7 +131,7 @@ export function AppearanceSection({
         </div>
         <div className="flex items-center justify-between gap-1 pt-0.5" role="group" aria-label="Nuances prédéfinies">
           {ACCENT_SWATCHES.map((swatch) => {
-            const isSelected = settings.appearance.accent_color?.toUpperCase() === swatch.value.toUpperCase();
+            const isSelected = accentColor.toUpperCase() === swatch.value.toUpperCase();
             return (
               <button
                 key={swatch.value}
@@ -202,29 +182,17 @@ export function AppearanceSection({
             <div className="text-[12px] font-medium text-white/85">{item.label}</div>
             <div className="text-[10px] text-white/45">{item.desc}</div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={item.checked}
-            data-testid={item.testId}
-            onClick={() => {
+          <ToggleSwitch
+            checked={item.checked}
+            ariaLabel={item.label}
+            testId={item.testId}
+            accentColor={accentColor}
+            onToggle={() => {
               void updateSettings({
-                appearance: {
-                  ...settings.appearance,
-                  [item.key]: !item.checked,
-                },
+                appearance: { [item.key]: !item.checked },
               });
             }}
-            className={`relative w-8 h-[18px] rounded-full transition-colors cursor-pointer ${
-              item.checked ? "bg-indigo-500" : "bg-white/15"
-            }`}
-          >
-            <span
-              className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white transition-transform ${
-                item.checked ? "translate-x-[14px]" : "translate-x-0"
-              }`}
-            />
-          </button>
+          />
         </div>
       ))}
 
@@ -252,32 +220,19 @@ export function AppearanceSection({
             <div className="text-[12px] font-medium text-white/85">{item.label}</div>
             <div className="text-[10px] text-white/45">{item.desc}</div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={item.checked}
-            data-testid={item.testId}
-            onClick={() => {
+          <ToggleSwitch
+            checked={item.checked}
+            ariaLabel={item.label}
+            testId={item.testId}
+            accentColor={accentColor}
+            onToggle={() => {
               void updateSettings({
                 layout: {
-                  ...settings.layout,
-                  idle_indicators: {
-                    ...settings.layout?.idle_indicators,
-                    [item.key]: !item.checked,
-                  },
+                  idle_indicators: { [item.key]: !item.checked },
                 },
               });
             }}
-            className={`relative w-8 h-[18px] rounded-full transition-colors cursor-pointer ${
-              item.checked ? "bg-indigo-500" : "bg-white/15"
-            }`}
-          >
-            <span
-              className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white transition-transform ${
-                item.checked ? "translate-x-[14px]" : "translate-x-0"
-              }`}
-            />
-          </button>
+          />
         </div>
       ))}
 
@@ -287,51 +242,30 @@ export function AppearanceSection({
           <div className="text-[12px] font-medium text-white/85">Horloge en mode replié</div>
           <div className="text-[10px] text-white/45">Afficher l'heure dans la capsule au repos</div>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={clockEnabled}
-          data-testid="idle-clock-toggle"
-          onClick={() => updateIdleClock({ clock: !clockEnabled })}
-          className={`relative w-8 h-[18px] rounded-full transition-colors cursor-pointer ${
-            clockEnabled ? "bg-indigo-500" : "bg-white/15"
-          }`}
-        >
-          <span
-            className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white transition-transform ${
-              clockEnabled ? "translate-x-[14px]" : "translate-x-0"
-            }`}
-          />
-        </button>
+        <ToggleSwitch
+          checked={clockEnabled}
+          ariaLabel="Horloge en mode replié"
+          testId="idle-clock-toggle"
+          accentColor={accentColor}
+          onToggle={() => updateIdleClock({ clock: !clockEnabled })}
+        />
       </div>
 
       {clockEnabled && (
         <>
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12px] font-medium text-white/85">Format de l'horloge</span>
-            <div
-              className="inline-flex rounded-lg bg-white/[0.06] p-0.5 border border-white/[0.08]"
-              role="radiogroup"
-              aria-label="Format de l'horloge"
-            >
-              {(["24h", "12h"] as const).map((format) => (
-                <button
-                  key={format}
-                  type="button"
-                  role="radio"
-                  aria-checked={clockFormat === format}
-                  data-testid={`clock-format-${format}`}
-                  onClick={() => updateIdleClock({ clock_format: format })}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${
-                    clockFormat === format
-                      ? "bg-white/20 text-white shadow-sm"
-                      : "text-white/50 hover:text-white/80"
-                  }`}
-                >
-                  {format === "24h" ? "24 h" : "12 h"}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              mode="radiogroup"
+              ariaLabel="Format de l'horloge"
+              value={clockFormat}
+              onChange={(format) => updateIdleClock({ clock_format: format })}
+              accentColor={accentColor}
+              options={[
+                { value: "24h", label: "24 h", testId: "clock-format-24h" },
+                { value: "12h", label: "12 h", testId: "clock-format-12h" },
+              ]}
+            />
           </div>
 
           <div className="flex items-center justify-between gap-2">
@@ -339,22 +273,13 @@ export function AppearanceSection({
               <div className="text-[12px] font-medium text-white/85">Date sous l'horloge</div>
               <div className="text-[10px] text-white/45">Ajouter le jour et le mois en petit</div>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={clockDate}
-              data-testid="idle-clock-date-toggle"
-              onClick={() => updateIdleClock({ clock_date: !clockDate })}
-              className={`relative w-8 h-[18px] rounded-full transition-colors cursor-pointer ${
-                clockDate ? "bg-indigo-500" : "bg-white/15"
-              }`}
-            >
-              <span
-                className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white transition-transform ${
-                  clockDate ? "translate-x-[14px]" : "translate-x-0"
-                }`}
-              />
-            </button>
+            <ToggleSwitch
+              checked={clockDate}
+              ariaLabel="Date sous l'horloge"
+              testId="idle-clock-date-toggle"
+              accentColor={accentColor}
+              onToggle={() => updateIdleClock({ clock_date: !clockDate })}
+            />
           </div>
         </>
       )}

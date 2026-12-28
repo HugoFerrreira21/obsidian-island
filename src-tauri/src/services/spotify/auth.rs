@@ -97,18 +97,34 @@ pub fn validate_client_id(raw: &str) -> Result<String, String> {
     Ok(trimmed.to_string())
 }
 
+static CREDENTIALS_CACHE: std::sync::OnceLock<Mutex<Option<SpotifyCredentials>>> =
+    std::sync::OnceLock::new();
+
+fn credentials_cache() -> &'static Mutex<Option<SpotifyCredentials>> {
+    CREDENTIALS_CACHE.get_or_init(|| Mutex::new(None))
+}
+
 pub fn load_credentials() -> SpotifyCredentials {
+    if let Ok(cache) = credentials_cache().lock() {
+        if let Some(ref creds) = *cache {
+            return creds.clone();
+        }
+    }
     let _guard = SPOTIFY_IO_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let path = spotify_credentials_path();
-    match store::load_from_path(&path) {
+    let creds = match store::load_from_path(&path) {
         Ok(creds) => creds,
         Err(e) => {
             log::error!("Failed to load Spotify credentials: {e}");
             SpotifyCredentials::default()
         }
+    };
+    if let Ok(mut cache) = credentials_cache().lock() {
+        *cache = Some(creds.clone());
     }
+    creds
 }
 
 pub fn save_credentials(creds: &SpotifyCredentials) -> Result<(), String> {
@@ -116,7 +132,11 @@ pub fn save_credentials(creds: &SpotifyCredentials) -> Result<(), String> {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let path = spotify_credentials_path();
-    store::save_to_path(&path, creds)
+    store::save_to_path(&path, creds)?;
+    if let Ok(mut cache) = credentials_cache().lock() {
+        *cache = Some(creds.clone());
+    }
+    Ok(())
 }
 
 /// Updates only the client ID while excluding refresh/OAuth/disconnect
@@ -354,10 +374,15 @@ fn exchange_token_form(form_pairs: &[(&str, &str)]) -> Result<SpotifyTokenApiRes
         Some(body.as_bytes()),
     )?;
     if resp.status < 200 || resp.status >= 300 {
-        return Err(format!(
-            "Échec OAuth Spotify ({}): {}",
-            resp.status, resp.body
-        ));
+        log::warn!("Spotify OAuth token endpoint returned HTTP {}", resp.status);
+        let code = serde_json::from_str::<serde_json::Value>(&resp.body)
+            .ok()
+            .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_string));
+        return match code.as_deref() {
+            Some("invalid_grant") => Err("invalid_grant".to_string()),
+            Some(c) => Err(format!("Échec OAuth Spotify ({}): {}", resp.status, c)),
+            None => Err(format!("Échec OAuth Spotify ({})", resp.status)),
+        };
     }
     serde_json::from_str::<SpotifyTokenApiResponse>(&resp.body)
         .map_err(|e| format!("Réponse token Spotify invalide: {}", e))
@@ -473,8 +498,7 @@ fn exchange_and_store_tokens(code: &str, client_id: &str, verifier: &str) -> Res
         creds.refresh_token = Some(rt);
     }
     creds.expires_at_epoch_secs = now_epoch_secs().saturating_add(token_resp.expires_in.max(60));
-    creds.account_name =
-        fetch_account_display_name(&token_resp.access_token).or(creds.account_name);
+    creds.account_name = fetch_account_display_name(&token_resp.access_token);
     save_credentials(&creds)?;
     Ok(())
 }
@@ -578,9 +602,6 @@ fn wait_for_callback_and_exchange(
 }
 
 pub fn refresh_access_token_if_needed(force: bool) -> Result<String, String> {
-    // Single-flight: the entire load -> HTTP -> save sequence is serialized
-    // so two concurrent refreshes cannot rotate the refresh token on top of
-    // each other (Spotify may invalidate the superseded token).
     let _guard = REFRESH_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -606,11 +627,23 @@ fn refresh_access_token_if_needed_locked(force: bool) -> Result<String, String> 
         .filter(|s| !s.is_empty())
         .ok_or_else(|| "Session Spotify non connectée".to_string())?;
 
-    let token_resp = exchange_token_form(&[
+    let token_resp = match exchange_token_form(&[
         ("grant_type", "refresh_token"),
         ("refresh_token", &refresh_token),
         ("client_id", &client_id),
-    ])?;
+    ]) {
+        Ok(resp) => resp,
+        Err(err) if err == "invalid_grant" => {
+            log::warn!("Spotify refresh token revoked (invalid_grant); clearing session");
+            creds.access_token = None;
+            creds.refresh_token = None;
+            creds.expires_at_epoch_secs = 0;
+            creds.account_name = None;
+            let _ = save_credentials(&creds);
+            return Err("Session Spotify expirée, veuillez vous reconnecter".to_string());
+        }
+        Err(err) => return Err(err),
+    };
 
     creds.access_token = Some(token_resp.access_token.clone());
     if let Some(new_rt) = token_resp.refresh_token {

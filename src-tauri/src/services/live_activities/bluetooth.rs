@@ -121,6 +121,9 @@ mod win {
         battery: Option<u8>,
     }
 
+    static ACTIVE_WATCHER: std::sync::OnceLock<Mutex<Option<DeviceWatcher>>> =
+        std::sync::OnceLock::new();
+
     pub fn start_bluetooth_watcher(app: AppHandle) {
         std::thread::spawn(move || {
             ensure_com_initialized();
@@ -149,7 +152,6 @@ mod win {
                 Arc::new(Mutex::new(HashMap::new()));
             let enum_done = Arc::new(AtomicBool::new(false));
 
-            // EnumerationCompleted
             {
                 let done_flag = enum_done.clone();
                 let _ = watcher.EnumerationCompleted(&TypedEventHandler::<
@@ -161,7 +163,6 @@ mod win {
                 }));
             }
 
-            // Added
             {
                 let map = state_map.clone();
                 let done_flag = enum_done.clone();
@@ -209,14 +210,15 @@ mod win {
                             }
                         }
                         if let Some(payload) = emit_payload {
-                            let _ = app_handle.emit("live-bluetooth-changed", payload);
+                            if crate::services::global_supervisor().is_bluetooth_enabled() {
+                                let _ = app_handle.emit("live-bluetooth-changed", payload);
+                            }
                         }
                         Ok(())
                     },
                 ));
             }
 
-            // Updated
             {
                 let map = state_map.clone();
                 let done_flag = enum_done.clone();
@@ -243,14 +245,18 @@ mod win {
                             if let Ok(mut guard) = map.lock() {
                                 if let Some(entry) = guard.get_mut(&id) {
                                     let prev_conn = entry.connected;
+                                    let prev_batt = entry.battery;
                                     if let Some(c) = next_conn {
                                         entry.connected = c;
                                     }
                                     if next_batt.is_some() {
                                         entry.battery = next_batt;
                                     }
+                                    let conn_changed = entry.connected != prev_conn;
+                                    let batt_changed =
+                                        entry.connected && entry.battery != prev_batt;
                                     if done_flag.load(Ordering::Acquire)
-                                        && entry.connected != prev_conn
+                                        && (conn_changed || batt_changed)
                                     {
                                         emit_payload = Some(BluetoothActivityPayload {
                                             id,
@@ -265,7 +271,27 @@ mod win {
                             }
 
                             if let Some(payload) = emit_payload {
-                                let _ = app_handle.emit("live-bluetooth-changed", payload);
+                                if crate::services::global_supervisor().is_bluetooth_enabled() {
+                                    let _ = app_handle.emit("live-bluetooth-changed", payload);
+                                }
+                            }
+                            Ok(())
+                        },
+                    ),
+                );
+            }
+
+            {
+                let map = state_map.clone();
+                let _ = watcher.Removed(
+                    &TypedEventHandler::<DeviceWatcher, DeviceInformationUpdate>::new(
+                        move |_, upd_opt| {
+                            if let Some(upd) = upd_opt.as_ref() {
+                                if let Ok(id) = upd.Id().map(|h| h.to_string()) {
+                                    if let Ok(mut guard) = map.lock() {
+                                        guard.remove(&id);
+                                    }
+                                }
                             }
                             Ok(())
                         },
@@ -278,8 +304,8 @@ mod win {
                 return;
             }
 
-            loop {
-                std::thread::sleep(std::time::Duration::from_secs(60));
+            if let Ok(mut slot) = ACTIVE_WATCHER.get_or_init(|| Mutex::new(None)).lock() {
+                *slot = Some(watcher);
             }
         });
     }

@@ -203,8 +203,14 @@ impl Default for LiveActivitiesSettingsData {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+fn default_schema_version() -> u32 {
+    1
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AppSettings {
+    #[serde(default = "default_schema_version")]
+    pub schema_version: u32,
     #[serde(default)]
     pub appearance: AppearanceSettingsData,
     #[serde(default)]
@@ -217,6 +223,34 @@ pub struct AppSettings {
     pub window: WindowSettingsData,
     #[serde(default)]
     pub live_activities: LiveActivitiesSettingsData,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            schema_version: default_schema_version(),
+            appearance: AppearanceSettingsData::default(),
+            motion: MotionSettingsData::default(),
+            behavior: BehaviorSettingsData::default(),
+            layout: LayoutSettingsData::default(),
+            window: WindowSettingsData::default(),
+            live_activities: LiveActivitiesSettingsData::default(),
+        }
+    }
+}
+
+fn sanitize_hex_color(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let candidate = if trimmed.starts_with('#') {
+        trimmed.to_string()
+    } else {
+        format!("#{trimmed}")
+    };
+    if candidate.len() == 7 && candidate.chars().skip(1).all(|c| c.is_ascii_hexdigit()) {
+        candidate.to_ascii_uppercase()
+    } else {
+        default_accent_color()
+    }
 }
 
 fn sanitize_app_list(list: Vec<String>) -> Vec<String> {
@@ -237,6 +271,22 @@ fn sanitize_app_list(list: Vec<String>) -> Vec<String> {
 
 impl AppSettings {
     pub fn sanitized(mut self) -> Self {
+        self.schema_version = default_schema_version();
+        self.appearance.mode = match self.appearance.mode.as_str() {
+            "notch" | "island" | "pill" => self.appearance.mode,
+            _ => default_mode(),
+        };
+        self.appearance.opacity = self.appearance.opacity.clamp(20, 100);
+        self.appearance.accent_color = sanitize_hex_color(&self.appearance.accent_color);
+        if !self.motion.animation_speed.is_finite() {
+            self.motion.animation_speed = default_animation_speed();
+        } else {
+            self.motion.animation_speed = self.motion.animation_speed.clamp(0.25, 3.0);
+        }
+        self.motion.reduced_motion_override = match self.motion.reduced_motion_override.as_str() {
+            "system" | "on" | "off" => self.motion.reduced_motion_override,
+            _ => default_reduced_motion(),
+        };
         if !self.window.x_offset.is_finite() {
             self.window.x_offset = 0.0;
         }
@@ -278,6 +328,16 @@ fn sync_behavior_runtime(behavior: &BehaviorSettingsData) {
     );
 }
 
+fn sync_all_runtime(settings: &AppSettings) {
+    sync_behavior_runtime(&settings.behavior);
+    crate::services::global_supervisor().sync_live_activity_flags(
+        settings.live_activities.volume_hud,
+        settings.live_activities.bluetooth_toast,
+        settings.live_activities.mic_cam_indicator,
+        settings.live_activities.downloads_progress,
+    );
+}
+
 pub fn settings_path() -> PathBuf {
     crate::core::paths::settings_file_path()
 }
@@ -295,6 +355,18 @@ fn read_legacy_position_offset() -> Option<f64> {
         .filter(|v| v.is_finite())
 }
 
+fn recover_corrupt_settings(path: &Path, error: impl std::fmt::Display) -> AppSettings {
+    let backup = path.with_extension("json.corrupt");
+    log::warn!(
+        "settings.json is corrupt ({error}); preserved as {} and loading defaults",
+        backup.display()
+    );
+    let _ = std::fs::rename(path, &backup);
+    let clean = AppSettings::default();
+    sync_all_runtime(&clean);
+    clean
+}
+
 fn load_settings_unlocked() -> Result<AppSettings, String> {
     let path = settings_path();
     if !path.exists() {
@@ -303,7 +375,7 @@ fn load_settings_unlocked() -> Result<AppSettings, String> {
             defaults.window.x_offset = legacy_offset;
         }
         let clean = defaults.sanitized();
-        sync_behavior_runtime(&clean.behavior);
+        sync_all_runtime(&clean);
         return Ok(clean);
     }
 
@@ -320,33 +392,13 @@ fn load_settings_unlocked() -> Result<AppSettings, String> {
                         }
                     }
                     let clean = settings.sanitized();
-                    sync_behavior_runtime(&clean.behavior);
+                    sync_all_runtime(&clean);
                     Ok(clean)
                 }
-                Err(e) => {
-                    let backup = path.with_extension("json.corrupt");
-                    log::warn!(
-                        "settings.json is corrupt ({e}); preserved as {} and loading defaults",
-                        backup.display()
-                    );
-                    let _ = std::fs::rename(&path, &backup);
-                    let clean = AppSettings::default();
-                    sync_behavior_runtime(&clean.behavior);
-                    Ok(clean)
-                }
+                Err(e) => Ok(recover_corrupt_settings(&path, e)),
             }
         }
-        Err(e) => {
-            let backup = path.with_extension("json.corrupt");
-            log::warn!(
-                "settings.json is corrupt ({e}); preserved as {} and loading defaults",
-                backup.display()
-            );
-            let _ = std::fs::rename(&path, &backup);
-            let clean = AppSettings::default();
-            sync_behavior_runtime(&clean.behavior);
-            Ok(clean)
-        }
+        Err(e) => Ok(recover_corrupt_settings(&path, e)),
     }
 }
 
@@ -355,12 +407,6 @@ fn load_settings_unlocked() -> Result<AppSettings, String> {
 static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Unique sibling temp file for an atomic settings write.
-///
-/// The previous fixed `settings.json.tmp` name allowed two processes to
-/// write or rename each other's partial file (the settings lock is
-/// process-local). Including the process id and a counter makes the name
-/// unique across processes and across saves within one process, while
-/// staying in the same directory so the final rename remains atomic.
 pub fn temp_settings_path(path: &Path) -> PathBuf {
     let counter = TEMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed);
     let file_name = path
@@ -378,20 +424,9 @@ pub fn temp_settings_path(path: &Path) -> PathBuf {
 fn save_settings_unlocked(settings: &AppSettings) -> Result<(), String> {
     let clean = settings.clone().sanitized();
     let path = settings_path();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
     let json = serde_json::to_string_pretty(&clean).map_err(|e| e.to_string())?;
-    let tmp = temp_settings_path(&path);
-    if let Err(e) = std::fs::write(&tmp, json) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.to_string());
-    }
-    if let Err(e) = std::fs::rename(&tmp, &path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.to_string());
-    }
-    sync_behavior_runtime(&clean.behavior);
+    crate::core::paths::write_atomic_bytes(&path, json.as_bytes())?;
+    sync_all_runtime(&clean);
     crate::core::window::emit_global_event("obsidian://settings_updated", clean);
     Ok(())
 }
@@ -412,42 +447,29 @@ pub fn save_settings(settings: AppSettings) -> Result<(), String> {
     save_settings_unlocked(&settings)
 }
 
-/// Recursively merges `patch` into `base`, mirroring the frontend
-/// `deepMerge` semantics: plain objects are merged key by key, while any
-/// other value (scalar, array, null) replaces the base value. Keys absent
-/// from the patch are left untouched, which is what makes incremental
-/// updates from independent windows compose instead of overwriting each
-/// other.
-fn deep_merge_json(base: &mut serde_json::Value, patch: &serde_json::Value) {
-    if !base.is_object() || !patch.is_object() {
+const MAX_MERGE_DEPTH: usize = 16;
+
+fn deep_merge_json(base: &mut serde_json::Value, patch: &serde_json::Value, depth: usize) {
+    if depth >= MAX_MERGE_DEPTH || !base.is_object() || !patch.is_object() {
         *base = patch.clone();
         return;
     }
-    let base_map = base.as_object_mut().expect("checked is_object");
-    let patch_map = patch.as_object().expect("checked is_object");
-    for (key, patch_value) in patch_map {
-        match base_map.get_mut(key) {
-            Some(base_value) => deep_merge_json(base_value, patch_value),
-            None => {
-                base_map.insert(key.clone(), patch_value.clone());
+    if let (Some(base_map), Some(patch_map)) = (base.as_object_mut(), patch.as_object()) {
+        for (key, patch_value) in patch_map {
+            match base_map.get_mut(key) {
+                Some(base_value) => deep_merge_json(base_value, patch_value, depth + 1),
+                None => {
+                    base_map.insert(key.clone(), patch_value.clone());
+                }
             }
         }
     }
 }
 
-/// Atomic read-modify-write of settings.json: loads the latest persisted
-/// settings, deep-merges the caller's partial patch on top and saves the
-/// result while still holding the caller's SETTINGS_IO_LOCK guard. Because
-/// the merge happens against the freshest file state under one lock, two
-/// windows patching different keys never lose each other's updates.
-///
-/// Returns the authoritative persisted settings. A patch that changes
-/// nothing is a no-op: the file is not rewritten and no
-/// `obsidian://settings_updated` event is broadcast.
 fn patch_settings_unlocked(patch: &serde_json::Value) -> Result<AppSettings, String> {
     let current = load_settings_unlocked()?;
     let mut merged_value = serde_json::to_value(&current).map_err(|e| e.to_string())?;
-    deep_merge_json(&mut merged_value, patch);
+    deep_merge_json(&mut merged_value, patch, 0);
     let merged: AppSettings =
         serde_json::from_value(merged_value).map_err(|e| format!("Invalid settings patch: {e}"))?;
     let clean = merged.sanitized();
@@ -458,10 +480,6 @@ fn patch_settings_unlocked(patch: &serde_json::Value) -> Result<AppSettings, Str
     Ok(clean)
 }
 
-/// Applies a partial settings update (deep-merged into the latest persisted
-/// state) instead of overwriting the whole document. Prefer this over
-/// `save_settings` for incremental changes so concurrent writers in separate
-/// windows cannot clobber unrelated keys.
 #[tauri::command]
 pub fn patch_settings(patch: serde_json::Value) -> Result<AppSettings, String> {
     let _guard = SETTINGS_IO_LOCK
@@ -481,7 +499,8 @@ pub fn update_window_x_offset_for_profile(
     let _guard = SETTINGS_IO_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut current = load_settings_unlocked().unwrap_or_default();
+    // Propagate transient read errors instead of wiping settings.json with defaults.
+    let mut current = load_settings_unlocked()?;
     let safe = if x_offset.is_finite() { x_offset } else { 0.0 };
     let normalized_profile = profile_key.map(|s| s.trim()).filter(|s| !s.is_empty());
     let profile_unchanged = match normalized_profile {
@@ -513,9 +532,6 @@ pub fn resolve_offset_for_profile(settings: &AppSettings, profile_key: Option<&s
                 return *v;
             }
         }
-        // Unknown profile key (e.g. a new monitor or DPI combination): fall
-        // through to the global offset below instead of snapping to 0.0, so
-        // the pill keeps its last known position.
     }
     if settings.window.x_offset.is_finite() {
         settings.window.x_offset
@@ -536,7 +552,8 @@ pub fn update_window_monitor_in_settings(monitor_name: Option<String>) -> Result
     let _guard = SETTINGS_IO_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut current = load_settings_unlocked().unwrap_or_default();
+    // Propagate transient read errors instead of wiping settings.json with defaults.
+    let mut current = load_settings_unlocked()?;
     let normalized = monitor_name.filter(|s| !s.trim().is_empty());
     if current.window.monitor_name == normalized {
         return Ok(());
@@ -555,6 +572,7 @@ mod tests {
     struct TempAppData {
         _guard: std::sync::MutexGuard<'static, ()>,
         orig_appdata: Option<String>,
+        orig_xdg: Option<String>,
         dir: PathBuf,
     }
 
@@ -562,6 +580,7 @@ mod tests {
         fn new(suffix: &str) -> Self {
             let guard = SETTINGS_TEST_MUTEX.lock().unwrap();
             let orig_appdata = std::env::var("APPDATA").ok();
+            let orig_xdg = std::env::var("XDG_DATA_HOME").ok();
             let dir = std::env::temp_dir().join(format!(
                 "obsidian_settings_unit_{}_{}_{}",
                 suffix,
@@ -574,9 +593,11 @@ mod tests {
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
             std::env::set_var("APPDATA", &dir);
+            std::env::set_var("XDG_DATA_HOME", &dir);
             Self {
                 _guard: guard,
                 orig_appdata,
+                orig_xdg,
                 dir,
             }
         }
@@ -591,8 +612,15 @@ mod tests {
                 .join("settings.json.corrupt")
         }
 
-        fn tmp_path(&self) -> PathBuf {
-            self.dir.join("ObsidianIsland").join("settings.json.tmp")
+        fn has_any_tmp_file(&self) -> bool {
+            let dir = self.dir.join("ObsidianIsland");
+            fs::read_dir(dir)
+                .map(|entries| {
+                    entries
+                        .flatten()
+                        .any(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+                })
+                .unwrap_or(false)
         }
     }
 
@@ -602,6 +630,11 @@ mod tests {
                 std::env::set_var("APPDATA", orig);
             } else {
                 std::env::remove_var("APPDATA");
+            }
+            if let Some(ref orig) = self.orig_xdg {
+                std::env::set_var("XDG_DATA_HOME", orig);
+            } else {
+                std::env::remove_var("XDG_DATA_HOME");
             }
             let _ = fs::remove_dir_all(&self.dir);
         }
@@ -771,7 +804,6 @@ mod tests {
     fn test_settings_atomic_save_and_tmp_cleanup() {
         let env = TempAppData::new("atomic");
         let target = env.settings_path();
-        let tmp = env.tmp_path();
 
         let mut settings = AppSettings::default();
         settings.behavior.sound_on_morph = false;
@@ -781,7 +813,10 @@ mod tests {
         save_settings(settings.clone()).expect("save_settings must succeed");
 
         assert!(target.exists());
-        assert!(!tmp.exists());
+        assert!(
+            !env.has_any_tmp_file(),
+            "no temporary settings files must remain"
+        );
 
         let loaded = load_settings().expect("load_settings must load saved settings");
         assert!(!loaded.behavior.sound_on_morph);

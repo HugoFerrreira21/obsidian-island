@@ -106,6 +106,15 @@ export function useGracefulDegradation(
   const clearError = useCallback((featureName: string) => {
     clearRetryTimeout(featureName);
     updateFeatureStates((previous) => {
+      const existing = previous.get(featureName);
+      if (
+        existing &&
+        existing.status === "available" &&
+        existing.retryCount === 0 &&
+        existing.error === undefined
+      ) {
+        return previous;
+      }
       const next = new Map(previous);
       next.set(featureName, {
         status: "available",

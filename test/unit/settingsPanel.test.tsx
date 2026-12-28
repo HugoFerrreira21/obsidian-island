@@ -150,7 +150,7 @@ describe("SettingsPanel position, monitor & sound controls", () => {
     });
 
     expect(updateSettings).toHaveBeenCalledWith({
-      behavior: { ...SETTINGS_DEFAULTS.behavior, sound_on_morph: false },
+      behavior: { sound_on_morph: false },
     });
   });
 
@@ -205,7 +205,6 @@ describe("SettingsPanel position, monitor & sound controls", () => {
 
     expect(updateSettings).toHaveBeenCalledWith({
       live_activities: {
-        ...SETTINGS_DEFAULTS.live_activities,
         bluetooth_toast: false,
       },
     });
@@ -239,7 +238,7 @@ describe("SettingsPanel position, monitor & sound controls", () => {
       fireEvent.click(screen.getByTestId("vinyl-toggle"));
     });
     expect(updateSettings).toHaveBeenCalledWith({
-      appearance: { ...SETTINGS_DEFAULTS.appearance, vinyl_cover: false },
+      appearance: { vinyl_cover: false },
     });
 
     await act(async () => {
@@ -247,10 +246,7 @@ describe("SettingsPanel position, monitor & sound controls", () => {
     });
     expect(updateSettings).toHaveBeenCalledWith({
       behavior: {
-        ...SETTINGS_DEFAULTS.behavior,
         auto_peek: true,
-        fullscreen_always_hide_apps: ["valorant.exe"],
-        fullscreen_never_hide_apps: ["code.exe"],
       },
     });
 
@@ -284,10 +280,7 @@ describe("SettingsPanel position, monitor & sound controls", () => {
     });
     expect(updateSettings).toHaveBeenCalledWith({
       behavior: {
-        ...SETTINGS_DEFAULTS.behavior,
         media_source_mode: "spotify_only",
-        fullscreen_always_hide_apps: ["valorant.exe"],
-        fullscreen_never_hide_apps: ["code.exe"],
       },
     });
   });
@@ -352,7 +345,6 @@ describe("SettingsPanel position, monitor & sound controls", () => {
     });
     expect(updateSettings).toHaveBeenCalledWith({
       behavior: {
-        ...SETTINGS_DEFAULTS.behavior,
         remove_notifications_from_windows: true,
       },
     });

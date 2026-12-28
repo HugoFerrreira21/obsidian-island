@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from "motion/react";
-import { useState, useCallback, useMemo } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { useState, useCallback, useEffect, useMemo } from "react";
+import { platformApi } from "../../../lib/platform";
 import type { MediaInfo, MediaTimeline, MediaPlaybackInfo, TrackItem } from "../../../hooks/useMediaSession";
 import type { SpotifyRichState } from "../../../hooks/useSpotifyPlayer";
 import { hexToRgba } from "../../../lib/albumAmbilight";
@@ -19,7 +19,6 @@ import {
 // ("./modules/MediaModule") afin de préserver tous les imports existants.
 export { formatTime };
 export { MediaIndicator, computeReactiveBarHeight } from "./media/MediaIndicator";
-export { MediaCompact } from "./media/MediaCompact";
 
 const NOOP_PAUSE = async () => {};
 
@@ -58,7 +57,7 @@ export function MediaExpanded({
   playbackInfo,
   nextTrack,
   spotifyState = null,
-  accentColor = "#5839F2",
+  accentColor = "#EB0028",
   thumbnail,
   vinylCover = true,
   reducedMotion = false,
@@ -105,17 +104,26 @@ export function MediaExpanded({
     return getSourceLabel(rawSourceApp);
   }, [media, rawSourceApp]);
 
+  useEffect(() => {
+    if (!showSleepTimer && !showQueueDrawer) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        if (showSleepTimer) setShowSleepTimer(false);
+        else if (showQueueDrawer) setShowQueueDrawer(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [showQueueDrawer, showSleepTimer]);
+
   const focusMediaApp = useCallback(() => {
     const fallback = rawSourceApp && rawSourceApp !== activationTarget ? rawSourceApp : null;
-    void Promise.resolve(
-      invoke("activate_app_by_aumid", { aumid: activationTarget })
-    ).catch(() => {
+    void Promise.resolve(platformApi.activateAppByAumid(activationTarget)).catch(() => {
       // Compat : anciens payloads sans AUMID brut (ou AUMID en forme de chemin
       // refusé par la validation) retombent sur l'ancien comportement.
       if (fallback) {
-        return Promise.resolve(
-          invoke("activate_app_by_aumid", { aumid: fallback })
-        ).catch(() => {});
+        return Promise.resolve(platformApi.activateAppByAumid(fallback)).catch(() => {});
       }
     });
   }, [activationTarget, rawSourceApp]);
@@ -646,9 +654,7 @@ export function MediaExpanded({
                 data-testid="spotify-connect-cta-btn"
                 onClick={(e) => {
                   e.stopPropagation();
-                  void Promise.resolve(
-                    invoke("open_settings_window", { category: "media" })
-                  ).catch(() => {});
+                  void Promise.resolve(platformApi.openSettingsWindow("media")).catch(() => {});
                   onOpenSpotifySettings?.();
                 }}
                 className="px-1.5 py-0.5 rounded-md bg-[#1ED760]/15 hover:bg-[#1ED760]/25 border border-[#1ED760]/35 text-[9.5px] font-medium text-[#1ED760] transition-colors cursor-pointer"
@@ -786,7 +792,7 @@ export function MediaExpanded({
                 Fermer
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto obsidian-scroll flex flex-col gap-1">
+            <div className="flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden flex flex-col gap-1">
               {spotifyQueue.map((item, idx) => (
                 <button
                   key={`${item.id || item.uri}-${idx}`}

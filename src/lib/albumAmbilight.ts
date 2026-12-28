@@ -99,7 +99,9 @@ export function pickDominantRgbFromRgbaPixels(
 }
 
 function makeThumbnailCacheKey(url: string): string {
-  return `${url.slice(0, 120)}:${url.length}:${url.slice(-32)}`;
+  const len = url.length;
+  const mid = Math.floor(len / 2);
+  return `${len}:${url.slice(0, 64)}:${url.slice(mid, mid + 64)}:${url.slice(-64)}`;
 }
 
 /**
@@ -120,6 +122,14 @@ export async function extractDominantColorFromThumbnail(
   }
 
   return new Promise<string | null>((resolve) => {
+    let settled = false;
+    const finish = (value: string | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = window.setTimeout(() => finish(null), 3000);
     const img = new Image();
     img.crossOrigin = "anonymous";
 
@@ -131,7 +141,7 @@ export async function extractDominantColorFromThumbnail(
         canvas.height = size;
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
         if (!ctx) {
-          resolve(null);
+          finish(null);
           return;
         }
         ctx.drawImage(img, 0, 0, size, size);
@@ -145,13 +155,13 @@ export async function extractDominantColorFromThumbnail(
           }
         }
         colorCache.set(key, hex);
-        resolve(hex);
+        finish(hex);
       } catch {
-        resolve(null);
+        finish(null);
       }
     };
 
-    img.onerror = () => resolve(null);
+    img.onerror = () => finish(null);
     img.src = thumbnailUrl;
   });
 }

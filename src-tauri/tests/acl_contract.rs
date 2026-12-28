@@ -114,7 +114,7 @@ fn app_manifest_covers_every_registered_command() {
     let registered = registered_commands();
     assert_eq!(
         registered.len(),
-        59,
+        60,
         "registered IPC command inventory changed"
     );
     assert_eq!(
@@ -134,11 +134,7 @@ fn capabilities_enforce_per_window_least_privilege() {
 
     assert_eq!(
         main.core_permissions(),
-        string_set(&[
-            "core:event:allow-listen",
-            "core:event:allow-unlisten",
-            "core:event:allow-emit",
-        ])
+        string_set(&["core:event:allow-listen", "core:event:allow-unlisten",])
     );
     assert_eq!(
         settings.core_permissions(),
@@ -222,6 +218,15 @@ fn capabilities_enforce_per_window_least_privilege() {
     assert!(
         !settings_commands.contains("media_pause"),
         "settings window does not need media transport control"
+    );
+
+    assert!(
+        main_commands.contains("notify_window_width"),
+        "main window must allow notify_window_width instead of broad event emit"
+    );
+    assert!(
+        !settings_commands.contains("notify_window_width"),
+        "settings window must not emit main pill width updates"
     );
 
     // Registered for native/backward compatibility, but not exposed to either

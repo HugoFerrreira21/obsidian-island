@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, type ChangeEvent } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, type ChangeEvent } from "react";
 import type { AppSettings, DeepPartial, MediaSourceMode } from "../../types/settings";
 import { useAutoStart } from "../../hooks/useAutoStart";
 import { platformApi } from "../../lib/platform";
@@ -14,6 +14,11 @@ import { SpotifySettingsCard } from "./settings/SpotifySettingsCard";
 import { FullscreenRulesEditor } from "./settings/FullscreenRulesEditor";
 import { LiveActivitiesSection } from "./settings/LiveActivitiesSection";
 import { ResetSettingsButton } from "./settings/ResetSettingsButton";
+import { SegmentedControl } from "../ui/SegmentedControl";
+import { ToggleSwitch } from "../ui/ToggleSwitch";
+import { createLogger } from "../../lib/logger";
+
+const logger = createLogger("SettingsPanel");
 
 export type { SettingsCategory } from "./settings/settingsFormat";
 export { ACCENT_SWATCHES, sanitizeHexColor, sanitizeOpacity } from "./settings/settingsFormat";
@@ -117,26 +122,26 @@ export function SettingsPanel({
 
   const handleModeChange = useCallback(
     (newMode: "island" | "notch") => {
-      void updateSettings({ appearance: { ...settings.appearance, mode: newMode } });
+      void updateSettings({ appearance: { mode: newMode } });
     },
-    [settings.appearance, updateSettings]
+    [updateSettings]
   );
 
   const handleOpacityChange = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => {
       const integerVal = sanitizeOpacity(e.target.value);
-      void updateSettings({ appearance: { ...settings.appearance, opacity: integerVal } }, 150);
+      void updateSettings({ appearance: { opacity: integerVal } }, 150);
     },
-    [settings.appearance, updateSettings]
+    [updateSettings]
   );
 
   const handleAccentChange = useCallback(
     (color: string) => {
       const sanitized = sanitizeHexColor(color);
       setCustomHex(sanitized);
-      void updateSettings({ appearance: { ...settings.appearance, accent_color: sanitized } });
+      void updateSettings({ appearance: { accent_color: sanitized } });
     },
-    [settings.appearance, updateSettings]
+    [updateSettings]
   );
 
   const handleHexInputChange = useCallback(
@@ -144,10 +149,10 @@ export function SettingsPanel({
       const val = e.target.value;
       setCustomHex(val);
       if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
-        void updateSettings({ appearance: { ...settings.appearance, accent_color: val.toUpperCase() } });
+        void updateSettings({ appearance: { accent_color: val.toUpperCase() } });
       }
     },
-    [settings.appearance, updateSettings]
+    [updateSettings]
   );
 
   const handleToggleAutoStart = useCallback(async () => {
@@ -155,26 +160,37 @@ export function SettingsPanel({
     try {
       await autoStart.setEnabled(next);
       await updateSettings({
-        behavior: { ...settings.behavior, launch_at_startup: next },
+        behavior: { launch_at_startup: next },
       });
     } catch (e) {
-      console.warn("[SettingsPanel] Failed to toggle autostart", e);
+      logger.warn("Failed to toggle autostart", e);
     }
-  }, [autoStart, settings.behavior, updateSettings]);
+  }, [autoStart, updateSettings]);
 
   const handleToggleAutoHide = useCallback(async () => {
     const next = !autoHideEnabled;
     await updateSettings({
-      behavior: { ...settings.behavior, auto_hide_fullscreen: next },
+      behavior: { auto_hide_fullscreen: next },
     });
-  }, [autoHideEnabled, settings.behavior, updateSettings]);
+  }, [autoHideEnabled, updateSettings]);
 
   const handleToggleSound = useCallback(async () => {
     const next = !isSoundOn;
     await updateSettings({
-      behavior: { ...settings.behavior, sound_on_morph: next },
+      behavior: { sound_on_morph: next },
     });
-  }, [isSoundOn, settings.behavior, updateSettings]);
+  }, [isSoundOn, updateSettings]);
+
+  const resetSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resetSuccessTimerRef.current) {
+        clearTimeout(resetSuccessTimerRef.current);
+        resetSuccessTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const handleConfirmReset = useCallback(async () => {
     try {
@@ -185,11 +201,12 @@ export function SettingsPanel({
       }
       setConfirmReset(false);
       setResetSuccess(true);
-      setTimeout(() => setResetSuccess(false), 2000);
+      if (resetSuccessTimerRef.current) clearTimeout(resetSuccessTimerRef.current);
+      resetSuccessTimerRef.current = setTimeout(() => setResetSuccess(false), 2000);
     } catch (e) {
-      console.warn("[SettingsPanel] Failed to reset settings", e);
+      logger.warn("Failed to reset settings", e);
     }
-  }, [currentWidth, onHorizontalOffsetChange, resetSettings, selectedMonitorName]);
+  }, [onHorizontalOffsetChange, resetSettings, selectedMonitorName]);
 
   const handleMonitorChange = useCallback(
     async (e: ChangeEvent<HTMLSelectElement>) => {
@@ -202,10 +219,10 @@ export function SettingsPanel({
           window: { monitor_name: nextName, x_offset: safeOffset },
         });
       } catch (err) {
-        console.warn("[SettingsPanel] Failed to switch monitor", err);
+        logger.warn("Failed to switch monitor", err);
       }
     },
-    [currentWidth, onMonitorChanged, updateSettings]
+    [onMonitorChanged, updateSettings]
   );
 
   const handleOffsetSliderChange = useCallback(
@@ -344,23 +361,14 @@ export function SettingsPanel({
             <div className="text-[12px] font-medium text-white/85">Lancement au démarrage</div>
             <div className="text-[10px] text-white/45">Démarrer Obsidian Island avec Windows</div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={autoStart.isEnabled}
-            data-testid="autostart-toggle"
+          <ToggleSwitch
+            checked={autoStart.isEnabled}
             disabled={autoStart.isLoading}
-            onClick={handleToggleAutoStart}
-            className={`relative w-8 h-[18px] rounded-full transition-colors ${
-              autoStart.isEnabled ? "bg-indigo-500" : "bg-white/15"
-            } ${autoStart.isLoading ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
-          >
-            <span
-              className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white transition-transform ${
-                autoStart.isEnabled ? "translate-x-[14px]" : "translate-x-0"
-              }`}
-            />
-          </button>
+            ariaLabel="Lancement au démarrage"
+            testId="autostart-toggle"
+            accentColor={settings.appearance.accent_color || "#EB0028"}
+            onToggle={handleToggleAutoStart}
+          />
         </div>
         )}
 
@@ -371,22 +379,13 @@ export function SettingsPanel({
             <div className="text-[12px] font-medium text-white/85">Discrétion plein écran</div>
             <div className="text-[10px] text-white/45">Réduire en ligne lumineuse en jeu ou app ciblée</div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={autoHideEnabled}
-            data-testid="fullscreen-autohide-toggle"
-            onClick={handleToggleAutoHide}
-            className={`relative w-8 h-[18px] rounded-full transition-colors cursor-pointer ${
-              autoHideEnabled ? "bg-indigo-500" : "bg-white/15"
-            }`}
-          >
-            <span
-              className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white transition-transform ${
-                autoHideEnabled ? "translate-x-[14px]" : "translate-x-0"
-              }`}
-            />
-          </button>
+          <ToggleSwitch
+            checked={autoHideEnabled}
+            ariaLabel="Discrétion plein écran"
+            testId="fullscreen-autohide-toggle"
+            accentColor={settings.appearance.accent_color || "#EB0028"}
+            onToggle={handleToggleAutoHide}
+          />
         </div>
         )}
 
@@ -399,29 +398,19 @@ export function SettingsPanel({
               Supprime aussi du Centre Windows à leur arrivée. Désactivé par défaut.
             </div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={removeNotificationsFromWindows}
-            data-testid="remove-notifications-windows-toggle"
-            onClick={() => {
+          <ToggleSwitch
+            checked={removeNotificationsFromWindows}
+            ariaLabel="Retirer les notifications de Windows"
+            testId="remove-notifications-windows-toggle"
+            accentColor={settings.appearance.accent_color || "#EB0028"}
+            onToggle={() => {
               void updateSettings({
                 behavior: {
-                  ...settings.behavior,
                   remove_notifications_from_windows: !removeNotificationsFromWindows,
                 },
               });
             }}
-            className={`relative w-8 h-[18px] rounded-full transition-colors cursor-pointer ${
-              removeNotificationsFromWindows ? "bg-indigo-500" : "bg-white/15"
-            }`}
-          >
-            <span
-              className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white transition-transform ${
-                removeNotificationsFromWindows ? "translate-x-[14px]" : "translate-x-0"
-              }`}
-            />
-          </button>
+          />
         </div>
         )}
 
@@ -433,22 +422,13 @@ export function SettingsPanel({
             <div className="text-[12px] font-medium text-white/85">Effets sonores</div>
             <div className="text-[10px] text-white/45">Son subtil lors des métamorphoses</div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isSoundOn}
-            data-testid="sound-toggle"
-            onClick={handleToggleSound}
-            className={`relative w-8 h-[18px] rounded-full transition-colors cursor-pointer ${
-              isSoundOn ? "bg-indigo-500" : "bg-white/15"
-            }`}
-          >
-            <span
-              className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white transition-transform ${
-                isSoundOn ? "translate-x-[14px]" : "translate-x-0"
-              }`}
-            />
-          </button>
+          <ToggleSwitch
+            checked={isSoundOn}
+            ariaLabel="Effets sonores"
+            testId="sound-toggle"
+            accentColor={settings.appearance.accent_color || "#EB0028"}
+            onToggle={handleToggleSound}
+          />
         </div>
 
         {/* Reduced Motion 3-Button Selector */}
@@ -461,42 +441,22 @@ export function SettingsPanel({
               </div>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-1" role="group" aria-label="Mouvements réduits">
-            {(
-              [
-                { value: "system" as const, label: "Système" },
-                { value: "on" as const, label: "Activé" },
-                { value: "off" as const, label: "Désactivé" },
-              ] as const
-            ).map((opt) => {
-              const active =
-                reducedMotionOverride === opt.value ||
-                (opt.value === "on" && reducedMotionOverride === "reduce");
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  data-testid={`reduced-motion-${opt.value}`}
-                  aria-pressed={active}
-                  onClick={() => {
-                    void updateSettings({
-                      motion: {
-                        ...settings.motion,
-                        reduced_motion_override: opt.value,
-                      },
-                    });
-                  }}
-                  className={`py-1 px-1.5 rounded-lg text-[10.5px] font-medium border transition-all cursor-pointer ${
-                    active
-                      ? "bg-indigo-500/25 border-indigo-400/50 text-white shadow-sm"
-                      : "bg-white/[0.04] border-white/[0.08] text-white/55 hover:text-white/85"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+          <SegmentedControl
+            fullWidth
+            ariaLabel="Mouvements réduits"
+            value={reducedMotionOverride === "reduce" ? "on" : reducedMotionOverride}
+            accentColor={settings.appearance.accent_color || "#EB0028"}
+            onChange={(nextValue) => {
+              void updateSettings({
+                motion: { reduced_motion_override: nextValue },
+              });
+            }}
+            options={[
+              { value: "system", label: "Système", testId: "reduced-motion-system" },
+              { value: "on", label: "Activé", testId: "reduced-motion-on" },
+              { value: "off", label: "Désactivé", testId: "reduced-motion-off" },
+            ]}
+          />
         </div>
 
         {/* Animation Speed Slider */}
@@ -523,10 +483,7 @@ export function SettingsPanel({
                 Math.min(2.0, Math.round(Number(e.target.value) * 10) / 10)
               );
               void updateSettings({
-                motion: {
-                  ...settings.motion,
-                  animation_speed: nextSpeed,
-                },
+                motion: { animation_speed: nextSpeed },
               });
             }}
             aria-label="Vitesse d'animation"
@@ -543,29 +500,17 @@ export function SettingsPanel({
             <div className="text-[12px] font-medium text-white/85">Mode Auto-peek</div>
             <div className="text-[10px] text-white/45">Rétracter en ligne lumineuse au repos</div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={autoPeekEnabled}
-            data-testid="auto-peek-toggle"
-            onClick={() => {
+          <ToggleSwitch
+            checked={autoPeekEnabled}
+            ariaLabel="Mode Auto-peek"
+            testId="auto-peek-toggle"
+            accentColor={settings.appearance.accent_color || "#EB0028"}
+            onToggle={() => {
               void updateSettings({
-                behavior: {
-                  ...settings.behavior,
-                  auto_peek: !autoPeekEnabled,
-                },
+                behavior: { auto_peek: !autoPeekEnabled },
               });
             }}
-            className={`relative w-8 h-[18px] rounded-full transition-colors cursor-pointer ${
-              autoPeekEnabled ? "bg-indigo-500" : "bg-white/15"
-            }`}
-          >
-            <span
-              className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white transition-transform ${
-                autoPeekEnabled ? "translate-x-[14px]" : "translate-x-0"
-              }`}
-            />
-          </button>
+          />
         </div>
         )}
 
@@ -581,40 +526,22 @@ export function SettingsPanel({
               </div>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-1">
-            {(
-              [
-                { value: "music_spotify" as const, label: "Musique" },
-                { value: "spotify_only" as const, label: "Spotify" },
-                { value: "all" as const, label: "Tout" },
-              ] as const
-            ).map((opt) => {
-              const active = mediaSourceMode === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  data-testid={`media-source-mode-${opt.value}`}
-                  aria-pressed={active}
-                  onClick={() => {
-                    void updateSettings({
-                      behavior: {
-                        ...settings.behavior,
-                        media_source_mode: opt.value,
-                      },
-                    });
-                  }}
-                  className={`py-1 px-1.5 rounded-lg text-[10.5px] font-medium border transition-all cursor-pointer ${
-                    active
-                      ? "bg-indigo-500/25 border-indigo-400/50 text-white shadow-sm"
-                      : "bg-white/[0.04] border-white/[0.08] text-white/55 hover:text-white/85"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+          <SegmentedControl
+            fullWidth
+            ariaLabel="Sources média"
+            value={mediaSourceMode}
+            accentColor={settings.appearance.accent_color || "#EB0028"}
+            onChange={(nextMode: MediaSourceMode) => {
+              void updateSettings({
+                behavior: { media_source_mode: nextMode },
+              });
+            }}
+            options={[
+              { value: "music_spotify", label: "Musique", testId: "media-source-mode-music_spotify" },
+              { value: "spotify_only", label: "Spotify", testId: "media-source-mode-spotify_only" },
+              { value: "all", label: "Tout", testId: "media-source-mode-all" },
+            ]}
+          />
         </div>
 
         {/* Auto-pause Secondary Media Sessions */}
@@ -627,29 +554,17 @@ export function SettingsPanel({
               Met en pause les sources secondaires quand la musique démarre
             </div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={pauseOtherSessions}
-            data-testid="pause-other-sessions-toggle"
-            onClick={() => {
+          <ToggleSwitch
+            checked={pauseOtherSessions}
+            ariaLabel="Pause auto des autres lecteurs"
+            testId="pause-other-sessions-toggle"
+            accentColor={settings.appearance.accent_color || "#EB0028"}
+            onToggle={() => {
               void updateSettings({
-                behavior: {
-                  ...settings.behavior,
-                  pause_other_sessions: !pauseOtherSessions,
-                },
+                behavior: { pause_other_sessions: !pauseOtherSessions },
               });
             }}
-            className={`relative w-8 h-[18px] rounded-full transition-colors cursor-pointer ${
-              pauseOtherSessions ? "bg-indigo-500" : "bg-white/15"
-            }`}
-          >
-            <span
-              className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white transition-transform ${
-                pauseOtherSessions ? "translate-x-[14px]" : "translate-x-0"
-              }`}
-            />
-          </button>
+          />
         </div>
         </>
         )}

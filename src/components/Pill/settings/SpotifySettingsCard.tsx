@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import type { useSpotifyPlayer } from "../../../hooks/useSpotifyPlayer";
 
 export interface SpotifySettingsCardProps {
@@ -21,6 +21,12 @@ export function SpotifySettingsCard({
   setSpotifyClientIdInput,
   setCopiedRedirect,
 }: SpotifySettingsCardProps) {
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
   return (
     <div className="rounded-xl bg-emerald-500/[0.04] border border-emerald-500/15 p-2.5 flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
@@ -90,7 +96,11 @@ export function SpotifySettingsCard({
                     "http://127.0.0.1:43821/callback";
                   navigator.clipboard?.writeText(uri).catch(() => {});
                   setCopiedRedirect(true);
-                  setTimeout(() => setCopiedRedirect(false), 1800);
+                  if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+                  copyTimerRef.current = setTimeout(() => {
+                    copyTimerRef.current = null;
+                    setCopiedRedirect(false);
+                  }, 1800);
                 }}
                 className="px-1.5 py-0.5 rounded text-[9.5px] font-medium bg-white/[0.06] text-white/75 hover:bg-white/[0.12] cursor-pointer"
               >

@@ -289,6 +289,27 @@ pub fn get_cached_notifications() -> Vec<SystemNotification> {
 }
 
 #[cfg(target_os = "windows")]
+const MAX_ICON_ENRICH_WORKERS: usize = 2;
+
+#[cfg(target_os = "windows")]
+struct IconEnrichJob {
+    app_handle: tauri::AppHandle,
+    notification: SystemNotification,
+}
+
+#[cfg(target_os = "windows")]
+static ICON_ENRICH_ACTIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(target_os = "windows")]
+static ICON_ENRICH_QUEUE: std::sync::OnceLock<Mutex<VecDeque<IconEnrichJob>>> =
+    std::sync::OnceLock::new();
+
+#[cfg(target_os = "windows")]
+fn icon_enrich_queue() -> &'static Mutex<VecDeque<IconEnrichJob>> {
+    ICON_ENRICH_QUEUE.get_or_init(|| Mutex::new(VecDeque::new()))
+}
+
+#[cfg(target_os = "windows")]
 pub(super) fn schedule_icon_enrichment(
     app_handle: &tauri::AppHandle,
     notification: SystemNotification,
@@ -301,21 +322,55 @@ pub(super) fn schedule_icon_enrichment(
         return;
     }
 
-    let app_handle = app_handle.clone();
-    std::thread::spawn(move || {
-        let icon =
-            super::icons::resolve_icon(notification.aumid.clone(), notification.app_name.clone());
-        let Some(icon) = icon else {
+    {
+        let mut queue = icon_enrich_queue()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        if queue.len() >= 32 {
             return;
-        };
-        let mut enriched = notification;
-        enriched.icon = Some(icon);
-        // The user may have dismissed the toast while the native provider was
-        // running. record_intercepted_notification rejects that late update.
-        if record_intercepted_notification(enriched.clone()) {
-            let _ = app_handle.emit("notification-icon", &enriched);
         }
-    });
+        queue.push_back(IconEnrichJob {
+            app_handle: app_handle.clone(),
+            notification,
+        });
+    }
+
+    let prev = ICON_ENRICH_ACTIVE.fetch_add(1, Ordering::AcqRel);
+    if prev >= MAX_ICON_ENRICH_WORKERS {
+        ICON_ENRICH_ACTIVE.fetch_sub(1, Ordering::AcqRel);
+        return;
+    }
+
+    if let Err(err) = std::thread::Builder::new()
+        .name("obsidian-icon-enrich".to_string())
+        .spawn(move || {
+            loop {
+                let job = icon_enrich_queue()
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .pop_front();
+                let Some(job) = job else {
+                    break;
+                };
+                let icon = super::icons::resolve_icon(
+                    job.notification.aumid.clone(),
+                    job.notification.app_name.clone(),
+                );
+                let Some(icon) = icon else {
+                    continue;
+                };
+                let mut enriched = job.notification;
+                enriched.icon = Some(icon);
+                if record_intercepted_notification(enriched.clone()) {
+                    let _ = job.app_handle.emit("notification-icon", &enriched);
+                }
+            }
+            ICON_ENRICH_ACTIVE.fetch_sub(1, Ordering::AcqRel);
+        })
+    {
+        ICON_ENRICH_ACTIVE.fetch_sub(1, Ordering::AcqRel);
+        log::warn!("Failed to spawn icon enrichment worker: {err}");
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -379,6 +434,9 @@ pub fn subscribe_notification_changed(
             if let Some(args) = _args {
                 if let Ok(UserNotificationChangedKind::Added) = args.ChangeKind() {
                     if let Ok(notif_id) = args.UserNotificationId() {
+                        if notif_id == 0 || is_notification_dismissed(notif_id) {
+                            return Ok(());
+                        }
                         if let Ok(listener) = UserNotificationListener::Current() {
                             if let Ok(notifications) = poll_notifications_list(&listener) {
                                 if let Some(notif) = notifications
@@ -389,16 +447,15 @@ pub fn subscribe_notification_changed(
                                         record_intercepted_notification(sn.clone());
                                         let _ = handle_for_event.emit("notification-added", &sn);
                                         schedule_icon_enrichment(&handle_for_event, sn);
-                                        // Auto-remove the toast from the Action Center only
-                                        // when the user opted in; explicit dismissal via
-                                        // dismiss_notification always removes it.
                                         if remove_notifications_from_windows() {
-                                            // Record the self-removal BEFORE calling
-                                            // RemoveNotification: the resulting `Removed`
-                                            // change must not purge the cache entry we
-                                            // intentionally keep in the pill.
                                             mark_self_removed_from_windows(notif_id);
-                                            let _ = listener.RemoveNotification(notif_id);
+                                            if let Err(err) = listener.RemoveNotification(notif_id)
+                                            {
+                                                let _ = was_self_removed_from_windows(notif_id);
+                                                log::debug!(
+                                                    "Failed to auto-remove notification {notif_id}: {err}"
+                                                );
+                                            }
                                         }
                                         return Ok(());
                                     }
@@ -409,16 +466,9 @@ pub fn subscribe_notification_changed(
                 }
                 if let Ok(UserNotificationChangedKind::Removed) = args.ChangeKind() {
                     if let Ok(notif_id) = args.UserNotificationId() {
-                        // Removals we triggered ourselves while keeping the
-                        // toast in the pill (auto-remove opt-in) change
-                        // nothing for the frontend.
                         if was_self_removed_from_windows(notif_id) {
                             return Ok(());
                         }
-                        // External dismissal or expiration: drop the stale
-                        // cache entry and mark the ID dismissed so a late icon
-                        // enrichment cannot resurrect it, then let the
-                        // frontend refetch.
                         mark_notification_dismissed(notif_id);
                         let _ = handle_for_event.emit("notification-changed", ());
                         return Ok(());
@@ -465,7 +515,6 @@ fn spawn_notification_polling_watcher(app_handle: tauri::AppHandle) {
 
         let mut seen_ids: BoundedIdSet = BoundedIdSet::new(MAX_TRACKED_NOTIFICATION_IDS);
 
-        // Seed initial notifications already sitting in Action Center at startup
         if let Ok(initial) = poll_notifications_list(&listener) {
             for notif in initial.iter().rev().take(15) {
                 if let Ok(id) = notif.Id() {
@@ -495,14 +544,16 @@ fn spawn_notification_polling_watcher(app_handle: tauri::AppHandle) {
                             record_intercepted_notification(sn.clone());
                             let _ = app_handle.emit("notification-added", &sn);
                             schedule_icon_enrichment(&app_handle, sn);
+                            if remove_notifications_from_windows() {
+                                mark_self_removed_from_windows(id);
+                                if listener.RemoveNotification(id).is_err() {
+                                    let _ = was_self_removed_from_windows(id);
+                                }
+                            }
                         }
                     }
                 }
 
-                // Reconcile AFTER the additions above so toasts seen in this
-                // very snapshot are never purged. Entries that left Action
-                // Center between polls (external dismissal or expiration)
-                // disappear unless we removed them ourselves.
                 let active_ids: HashSet<u32> = current_list
                     .iter()
                     .map(|n| n.Id().unwrap_or(0))
@@ -519,7 +570,10 @@ fn spawn_notification_polling_watcher(app_handle: tauri::AppHandle) {
 
 #[cfg(target_os = "windows")]
 pub fn extract_notification(notif: &UserNotification, idx: usize) -> Option<SystemNotification> {
-    let id = notif.Id().unwrap_or(idx as u32);
+    let id = match notif.Id() {
+        Ok(id) if id > 0 => id,
+        _ => return None,
+    };
     let aumid = notif
         .AppInfo()
         .ok()
@@ -594,10 +648,12 @@ pub fn extract_notification(notif: &UserNotification, idx: usize) -> Option<Syst
     let timestamp = notif
         .CreationTime()
         .ok()
-        .map(|dt| {
+        .and_then(|dt| {
             let ticks: i64 = dt.UniversalTime;
             const EPOCH_OFFSET_100NS: i64 = 11_644_473_600 * 10_000_000;
-            ((ticks - EPOCH_OFFSET_100NS) / 10_000) as u64
+            ticks
+                .checked_sub(EPOCH_OFFSET_100NS)
+                .map(|d| (d / 10_000) as u64)
         })
         .filter(|&t| t > 0 && t < now + 86_400_000)
         .unwrap_or_else(|| now.saturating_sub(idx as u64 * 60_000));
@@ -617,14 +673,22 @@ pub fn extract_notification(notif: &UserNotification, idx: usize) -> Option<Syst
     })
 }
 
+#[cfg(target_os = "windows")]
+static LISTENER_SUBSCRIBED: AtomicBool = AtomicBool::new(false);
+
 pub fn setup_notifications(app: &tauri::AppHandle) {
     #[cfg(target_os = "windows")]
     {
+        if LISTENER_SUBSCRIBED.load(Ordering::Acquire) {
+            return;
+        }
         match UserNotificationListener::Current() {
             Ok(listener) => match poll_notification_access() {
                 Ok(UserNotificationListenerAccessStatus::Allowed) => {
                     NOTIFICATION_ACCESS_GRANTED.store(true, Ordering::Relaxed);
-                    if !subscribe_notification_changed(&listener, app) {
+                    if !LISTENER_SUBSCRIBED.swap(true, Ordering::AcqRel)
+                        && !subscribe_notification_changed(&listener, app)
+                    {
                         spawn_notification_polling_watcher(app.clone());
                     }
                 }

@@ -1,7 +1,7 @@
 pub use super::types::MediaArtCacheEntry;
-use once_cell::sync::Lazy;
+use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use std::collections::{HashMap, VecDeque};
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 #[cfg(target_os = "windows")]
 use windows::Media::Control::GlobalSystemMediaTransportControlsSessionMediaProperties;
@@ -14,46 +14,111 @@ pub const MAX_THUMBNAIL_BYTES: u32 = 2_000_000;
 /// Default capacity for media artwork cache (stores up to 50 unique tracks).
 pub const DEFAULT_MEDIA_CACHE_CAPACITY: usize = 50;
 
+/// Default byte budget for cached base64 thumbnails (16 MB max RAM).
+pub const DEFAULT_MEDIA_CACHE_MAX_BYTES: usize = 16 * 1024 * 1024;
+
 pub fn is_valid_thumbnail_stream_size(stream_size: u64) -> bool {
     stream_size > 0 && stream_size <= (MAX_THUMBNAIL_BYTES as u64)
 }
 
 pub fn encode_base64(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b0 = chunk[0] as u32;
-        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
-        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
-        let n = (b0 << 16) | (b1 << 8) | b2;
-        out.push(TABLE[((n >> 18) & 0x3F) as usize] as char);
-        out.push(TABLE[((n >> 12) & 0x3F) as usize] as char);
-        if chunk.len() > 1 {
-            out.push(TABLE[((n >> 6) & 0x3F) as usize] as char);
-        } else {
-            out.push('=');
-        }
-        if chunk.len() > 2 {
-            out.push(TABLE[(n & 0x3F) as usize] as char);
-        } else {
-            out.push('=');
-        }
+    BASE64_STANDARD.encode(bytes)
+}
+
+pub fn detect_image_mime(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "image/jpeg"
+    } else if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        "image/png"
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        "image/gif"
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "image/webp"
+    } else if bytes.starts_with(b"BM") {
+        "image/bmp"
+    } else {
+        "image/png"
     }
-    out
+}
+
+/// Decodes real pixel RGB data when supported natively (PNG via `png` crate).
+/// For compressed formats without a native Rust decoder (JPEG/WebP/GIF), returns
+/// `None` so the frontend computes Ambilight from decoded `<canvas>` pixels
+/// instead of averaging raw compressed bitstream bytes.
+pub fn extract_accent_from_image_bytes(bytes: &[u8]) -> Option<[u8; 3]> {
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+        decoder.set_transformations(png::Transformations::normalize_to_color8());
+        let mut reader = decoder.read_info().ok()?;
+        let info = reader.info();
+        if info.width == 0 || info.height == 0 || info.width > 4096 || info.height > 4096 {
+            return None;
+        }
+        let buf_len = reader.output_buffer_size();
+        if buf_len == 0 || buf_len > 64 * 1024 * 1024 {
+            return None;
+        }
+        let mut pixels = vec![0u8; buf_len];
+        let output = reader.next_frame(&mut pixels).ok()?;
+        let slice = &pixels[..output.buffer_size()];
+        let stride = match output.color_type {
+            png::ColorType::Rgb => 3,
+            png::ColorType::Rgba => 4,
+            _ => return None,
+        };
+        let step_px = (slice.len() / stride / 256).max(1);
+        let (mut r_sum, mut g_sum, mut b_sum, mut count) = (0u64, 0u64, 0u64, 0u64);
+        let mut i = 0;
+        while i + stride <= slice.len() {
+            let r = slice[i] as u64;
+            let g = slice[i + 1] as u64;
+            let b = slice[i + 2] as u64;
+            let a = if stride == 4 { slice[i + 3] } else { 255 };
+            if a >= 96 && (r + g + b) > 60 && (r + g + b) < 700 {
+                r_sum += r;
+                g_sum += g;
+                b_sum += b;
+                count += 1;
+            }
+            i += stride * step_px;
+        }
+        return match (
+            r_sum.checked_div(count),
+            g_sum.checked_div(count),
+            b_sum.checked_div(count),
+        ) {
+            (Some(r), Some(g), Some(b)) => Some([r as u8, g as u8, b as u8]),
+            _ => None,
+        };
+    }
+    None
+}
+
+fn entry_byte_size(entry: &MediaArtCacheEntry) -> usize {
+    entry.thumbnail.as_ref().map(|t| t.len()).unwrap_or(0)
 }
 
 pub struct MediaArtLruCache {
     capacity: usize,
+    max_bytes: usize,
+    total_bytes: usize,
     entries: HashMap<(String, String), MediaArtCacheEntry>,
     order: VecDeque<(String, String)>,
 }
 
 impl MediaArtLruCache {
     pub fn new(capacity: usize) -> Self {
+        Self::with_byte_budget(capacity, DEFAULT_MEDIA_CACHE_MAX_BYTES)
+    }
+
+    pub fn with_byte_budget(capacity: usize, max_bytes: usize) -> Self {
+        let cap = capacity.max(1);
         Self {
-            capacity: capacity.max(1),
-            entries: HashMap::with_capacity(capacity),
-            order: VecDeque::with_capacity(capacity),
+            capacity: cap,
+            max_bytes: max_bytes.max(1),
+            total_bytes: 0,
+            entries: HashMap::with_capacity(cap),
+            order: VecDeque::with_capacity(cap),
         }
     }
 
@@ -73,30 +138,40 @@ impl MediaArtLruCache {
     }
 
     pub fn insert(&mut self, key: (String, String), entry: MediaArtCacheEntry) {
-        if self.entries.contains_key(&key) {
-            self.entries.insert(key.clone(), entry);
+        let incoming_bytes = entry_byte_size(&entry);
+        if let Some(prev) = self.entries.insert(key.clone(), entry) {
+            self.total_bytes = self.total_bytes.saturating_sub(entry_byte_size(&prev));
+            self.total_bytes = self.total_bytes.saturating_add(incoming_bytes);
             if let Some(pos) = self.order.iter().position(|k| k == &key) {
                 self.order.remove(pos);
             }
             self.order.push_back(key);
-            return;
+        } else {
+            self.order.push_back(key);
+            self.total_bytes = self.total_bytes.saturating_add(incoming_bytes);
         }
 
-        while self.entries.len() >= self.capacity && !self.order.is_empty() {
+        while (self.entries.len() > self.capacity
+            || (self.total_bytes > self.max_bytes && self.entries.len() > 1))
+            && !self.order.is_empty()
+        {
             if let Some(oldest_key) = self.order.pop_front() {
-                self.entries.remove(&oldest_key);
+                if let Some(removed) = self.entries.remove(&oldest_key) {
+                    self.total_bytes = self.total_bytes.saturating_sub(entry_byte_size(&removed));
+                }
             }
         }
-
-        self.order.push_back(key.clone());
-        self.entries.insert(key, entry);
     }
 
     pub fn remove(&mut self, key: &(String, String)) -> Option<MediaArtCacheEntry> {
         if let Some(pos) = self.order.iter().position(|candidate| candidate == key) {
             self.order.remove(pos);
         }
-        self.entries.remove(key)
+        let removed = self.entries.remove(key);
+        if let Some(ref entry) = removed {
+            self.total_bytes = self.total_bytes.saturating_sub(entry_byte_size(entry));
+        }
+        removed
     }
 
     pub fn len(&self) -> usize {
@@ -110,11 +185,16 @@ impl MediaArtLruCache {
     pub fn clear(&mut self) {
         self.entries.clear();
         self.order.clear();
+        self.total_bytes = 0;
+    }
+
+    pub fn total_bytes(&self) -> usize {
+        self.total_bytes
     }
 }
 
-pub static MEDIA_ART_CACHE: Lazy<Mutex<MediaArtLruCache>> =
-    Lazy::new(|| Mutex::new(MediaArtLruCache::new(DEFAULT_MEDIA_CACHE_CAPACITY)));
+pub static MEDIA_ART_CACHE: LazyLock<Mutex<MediaArtLruCache>> =
+    LazyLock::new(|| Mutex::new(MediaArtLruCache::new(DEFAULT_MEDIA_CACHE_CAPACITY)));
 
 pub fn normalize_media_key(title: &str, artist: &str) -> (String, String) {
     (title.trim().to_string(), artist.trim().to_string())
@@ -241,41 +321,9 @@ pub fn extract_art_and_palette_from_props(
         return (None, Some([128, 128, 128]));
     }
 
-    let mime = if buf.starts_with(&[0xFF, 0xD8]) {
-        "image/jpeg"
-    } else {
-        "image/png"
-    };
-
+    let mime = detect_image_mime(&buf);
     let thumbnail = Some(format!("data:{};base64,{}", mime, encode_base64(&buf)));
-
-    let mut r_sum: u64 = 0;
-    let mut g_sum: u64 = 0;
-    let mut b_sum: u64 = 0;
-    let mut count: u64 = 0;
-    let start = 100.min(buf.len());
-    let mut i = start;
-    while i + 3 < buf.len() {
-        let b = buf[i] as u64;
-        let g = buf[i + 1] as u64;
-        let r = buf[i + 2] as u64;
-        if (r + g + b) > 60 && (r + g + b) < 700 {
-            r_sum += r;
-            g_sum += g;
-            b_sum += b;
-            count += 1;
-        }
-        i += 64;
-    }
-
-    let accent_color = match (
-        r_sum.checked_div(count),
-        g_sum.checked_div(count),
-        b_sum.checked_div(count),
-    ) {
-        (Some(r_avg), Some(g_avg), Some(b_avg)) => Some([r_avg as u8, g_avg as u8, b_avg as u8]),
-        _ => Some([128, 128, 128]),
-    };
+    let accent_color = extract_accent_from_image_bytes(&buf);
 
     (thumbnail, accent_color)
 }

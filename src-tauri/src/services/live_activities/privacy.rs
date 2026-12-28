@@ -92,7 +92,7 @@ mod win {
     use crate::services::com::ensure_com_initialized;
     use std::collections::{BTreeSet, HashSet};
     use windows::core::{PCWSTR, PWSTR};
-    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Foundation::{CloseHandle, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, HANDLE};
     use windows::Win32::Media::Audio::{
         eCapture, eConsole, Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator,
         MMDeviceEnumerator,
@@ -107,6 +107,17 @@ mod win {
         HKEY_CURRENT_USER, KEY_NOTIFY, KEY_READ, REG_NOTIFY_CHANGE_LAST_SET,
         REG_NOTIFY_CHANGE_NAME, REG_QWORD, REG_VALUE_TYPE,
     };
+
+    struct SnapshotGuard(HANDLE);
+    impl Drop for SnapshotGuard {
+        fn drop(&mut self) {
+            if !self.0.is_invalid() {
+                unsafe {
+                    let _ = CloseHandle(self.0);
+                }
+            }
+        }
+    }
 
     const MIC_STORE: &str =
         "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone";
@@ -125,6 +136,7 @@ mod win {
         if snapshot.is_invalid() {
             return names;
         }
+        let _guard = SnapshotGuard(snapshot);
         let mut entry = PROCESSENTRY32W {
             dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
             ..Default::default()
@@ -149,7 +161,6 @@ mod win {
                 }
             }
         }
-        let _ = CloseHandle(snapshot);
         names
     }
 
@@ -198,8 +209,8 @@ mod win {
         running_processes: &HashSet<String>,
     ) {
         let mut idx = 0u32;
+        let mut buf: Vec<u16> = vec![0u16; 512];
         loop {
-            let mut buf = [0u16; 260];
             let mut len = buf.len() as u32;
             let status = RegEnumKeyExW(
                 parent,
@@ -211,10 +222,18 @@ mod win {
                 None,
                 None,
             );
-            idx += 1;
-            if status.is_err() {
+            if status == ERROR_MORE_DATA {
+                if buf.len() >= 16_384 {
+                    idx += 1;
+                    continue;
+                }
+                buf.resize(buf.len() * 2, 0);
+                continue;
+            }
+            if status == ERROR_NO_MORE_ITEMS || status.is_err() {
                 break;
             }
+            idx += 1;
             let sub_name = String::from_utf16_lossy(&buf[..len as usize]);
             let wsub = to_wide_null(&sub_name);
             let mut sub_key = HKEY::default();
@@ -302,6 +321,9 @@ mod win {
     }
 
     pub fn emit_if_changed(app: &AppHandle) {
+        if !crate::services::global_supervisor().is_privacy_enabled() {
+            return;
+        }
         let state = collect_privacy_state();
         let mut changed = false;
         if let Ok(mut guard) = last_privacy_lock().lock() {
@@ -318,7 +340,12 @@ mod win {
     fn watch_store(store_path: &'static str, app: AppHandle) {
         std::thread::spawn(move || {
             let wpath = to_wide_null(store_path);
-            loop {
+            let sup = crate::services::global_supervisor();
+            while !sup.is_shutdown_requested() {
+                if !sup.is_privacy_enabled() {
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    continue;
+                }
                 unsafe {
                     let mut hkey = HKEY::default();
                     let status = RegOpenKeyExW(
@@ -333,7 +360,7 @@ mod win {
                         continue;
                     }
 
-                    loop {
+                    while !sup.is_shutdown_requested() && sup.is_privacy_enabled() {
                         let notify = RegNotifyChangeKeyValue(
                             hkey,
                             true,
@@ -342,6 +369,9 @@ mod win {
                             false,
                         );
                         if notify.is_err() {
+                            break;
+                        }
+                        if sup.is_shutdown_requested() || !sup.is_privacy_enabled() {
                             break;
                         }
                         emit_if_changed(&app);
@@ -364,16 +394,25 @@ mod win {
 
         // Reaper loop: while an app is actively shown on mic/cam, re-verify process liveness every 3s
         // so forced kills or crashes clear the indicator promptly even if Windows didn't flush LastUsedTimeStop.
-        std::thread::spawn(move || loop {
-            let active = last_privacy_lock()
-                .lock()
-                .map(|g| g.mic_active || g.cam_active)
-                .unwrap_or(false);
-            if active {
-                std::thread::sleep(std::time::Duration::from_secs(3));
-                emit_if_changed(&app);
-            } else {
-                std::thread::sleep(std::time::Duration::from_secs(10));
+        std::thread::spawn(move || {
+            let sup = crate::services::global_supervisor();
+            while !sup.is_shutdown_requested() {
+                if !sup.is_privacy_enabled() {
+                    std::thread::sleep(std::time::Duration::from_secs(5));
+                    continue;
+                }
+                let active = last_privacy_lock()
+                    .lock()
+                    .map(|g| g.mic_active || g.cam_active)
+                    .unwrap_or(false);
+                if active {
+                    std::thread::sleep(std::time::Duration::from_secs(3));
+                    if !sup.is_shutdown_requested() && sup.is_privacy_enabled() {
+                        emit_if_changed(&app);
+                    }
+                } else {
+                    std::thread::sleep(std::time::Duration::from_secs(10));
+                }
             }
         });
     }

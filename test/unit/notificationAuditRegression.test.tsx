@@ -265,7 +265,7 @@ describe("notification interactive semantics", () => {
 
     fireEvent.click(activate);
     expect(onActivate).toHaveBeenCalledWith(baseNotification.id);
-    expect(onDismiss).toHaveBeenCalledTimes(2);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
   it("card keeps activate and dismiss as sibling buttons (never nested)", () => {

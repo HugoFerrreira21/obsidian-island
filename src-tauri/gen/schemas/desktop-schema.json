@@ -363,6 +363,12 @@
           "markdownDescription": "Enables the media_toggle_shuffle command without any pre-configured scope."
         },
         {
+          "description": "Enables the notify_window_width command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-notify-window-width",
+          "markdownDescription": "Enables the notify_window_width command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_downloads_target command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-downloads-target",
@@ -715,6 +721,12 @@
           "type": "string",
           "const": "deny-media-toggle-shuffle",
           "markdownDescription": "Denies the media_toggle_shuffle command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the notify_window_width command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-notify-window-width",
+          "markdownDescription": "Denies the notify_window_width command without any pre-configured scope."
         },
         {
           "description": "Denies the open_downloads_target command without any pre-configured scope.",

@@ -474,7 +474,10 @@ impl MediaEventManager {
         let mode = current_media_source_mode();
         let new_session = select_preferred_session(&self.session_manager, mode);
 
-        let mut lock = self.active_session.lock().unwrap();
+        let mut lock = self
+            .active_session
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         if let (Some(active), Some(new_s)) = (lock.as_ref(), new_session.as_ref()) {
             if active.session == *new_s {
                 drop(lock);
@@ -503,10 +506,6 @@ impl MediaEventManager {
 
         drop(lock);
 
-        // Reset the artwork dedup key on an actual session switch: the new
-        // session may expose the same app/title/artist key with artwork that
-        // was never sent in this session context, and a stale key would strip
-        // it as a "duplicate".
         if let Ok(mut last_key) = self.last_emitted_art_key.lock() {
             *last_key = None;
         }
@@ -570,7 +569,10 @@ impl MediaEventManager {
     fn handle_media_properties_changed(&self) {
         ensure_com_initialized();
         let session = {
-            let lock = self.active_session.lock().unwrap();
+            let lock = self
+                .active_session
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
             lock.as_ref().map(|active| active.session.clone())
         };
 
@@ -603,7 +605,10 @@ impl MediaEventManager {
             use tauri::Emitter;
             ensure_com_initialized();
             let session_opt = {
-                let lock = self.active_session.lock().unwrap();
+                let lock = self
+                    .active_session
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner());
                 lock.as_ref().map(|a| a.session.clone())
             };
 
@@ -616,9 +621,6 @@ impl MediaEventManager {
                             &media.title,
                             &media.artist,
                         );
-                        // Avoid repeated base64 IPC transfer when the track hasn't
-                        // changed, while still letting a later emit deliver art that
-                        // a previous extraction failed to find (see dedupe_album_art).
                         if !dedupe_album_art(&mut last_key, &current_key, media.album_art.is_some())
                         {
                             media.album_art = None;
@@ -705,13 +707,8 @@ impl MediaEventManager {
             let repeat = info.AutoRepeatMode().ok().and_then(|v| v.Value().ok());
             let repeat_supported = repeat.is_some();
             let repeat_mode = repeat
-                .map(|m| match m {
-                    MediaPlaybackAutoRepeatMode::Track => "Track",
-                    MediaPlaybackAutoRepeatMode::List => "List",
-                    _ => "None",
-                })
-                .unwrap_or("None")
-                .to_string();
+                .map(repeat_mode_to_string)
+                .unwrap_or_else(|| "none".to_string());
 
             PlaybackDetails {
                 status,
@@ -743,8 +740,6 @@ impl MediaEventManager {
             }
         });
 
-        // Expose the raw AUMID separately from the display name: app focus must
-        // activate the raw identifier, never the derived leaf name.
         let source_app_id = media_session_source_app_id(session);
         let app_name = source_app_id
             .as_deref()
@@ -770,13 +765,27 @@ impl MediaEventManager {
                     list
                 });
 
-                let (album_art, accent_color) = self.get_or_extract_art(
-                    &props,
-                    app_name.as_deref().unwrap_or(""),
-                    &title,
-                    &artist,
-                    refresh_art,
-                );
+                let source_key = app_name.as_deref().unwrap_or("");
+                let current_key = normalize_sourced_media_key(source_key, &title, &artist);
+                let art_already_emitted = !refresh_art
+                    && self
+                        .last_emitted_art_key
+                        .lock()
+                        .ok()
+                        .and_then(|k| k.clone())
+                        .as_ref()
+                        == Some(&current_key);
+
+                let (album_art, accent_color) = if art_already_emitted {
+                    (
+                        None,
+                        get_cached_media_art_for_source(source_key, &title, &artist).and_then(
+                            |c| (c.accent_color != [128, 128, 128]).then_some(c.accent_color),
+                        ),
+                    )
+                } else {
+                    self.get_or_extract_art(&props, source_key, &title, &artist, refresh_art)
+                };
 
                 Some(MediaDetails {
                     title,
@@ -810,16 +819,14 @@ impl MediaEventManager {
     ) -> (Option<String>, Option<[u8; 3]>) {
         if !refresh_art {
             if let Some(cached) = get_cached_media_art_for_source(source, title, artist) {
-                return (cached.thumbnail, Some(cached.accent_color));
+                let real_accent =
+                    (cached.accent_color != [128, 128, 128]).then_some(cached.accent_color);
+                return (cached.thumbnail, real_accent);
             }
         }
 
         let (thumbnail, accent_color) = extract_art_and_palette_from_props(props);
         let color_arr = accent_color.unwrap_or([128, 128, 128]);
-        // put_cached_media_art_for_source ignore les entrées sans thumbnail :
-        // un extract raté (art pas encore chargé) n'est jamais mis en cache
-        // négativement, donc un emit timeline/properties ultérieur retentera
-        // l'extraction au lieu de laisser l'art manquant pour tout le track.
         put_cached_media_art_for_source(
             source,
             title,
@@ -835,7 +842,10 @@ impl MediaEventManager {
 
     #[cfg(target_os = "windows")]
     pub fn get_current_session(&self) -> Option<GlobalSystemMediaTransportControlsSession> {
-        let lock = self.active_session.lock().unwrap();
+        let lock = self
+            .active_session
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         lock.as_ref().map(|a| a.session.clone())
     }
 }
@@ -928,6 +938,7 @@ pub fn select_preferred_session(
 
 #[cfg(target_os = "windows")]
 pub fn get_current_session() -> Result<GlobalSystemMediaTransportControlsSession, String> {
+    ensure_com_initialized();
     if let Some(mgr) = MEDIA_MANAGER.get() {
         return mgr
             .get_current_session()

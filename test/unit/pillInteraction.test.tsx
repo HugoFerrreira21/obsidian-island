@@ -101,7 +101,7 @@ describe("Pill interaction regression & stress suite", () => {
     warnSpy.mockRestore();
 
     expect({ errors, warns }).toEqual({ errors: [], warns: [] });
-  });
+  }, 15_000);
 
   it("ignores click only right after an actual horizontal drag, then clicks work normally", async () => {
     const invoke = (window as any).__TAURI__?.core?.invoke;

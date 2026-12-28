@@ -1,7 +1,7 @@
 import { isTauriAvailable, tauriInvoke } from "../tauri";
 import { UNKNOWN_CAPABILITIES, type MonitorInfo, type PlatformCapabilities } from "./types";
 import type { WorkflowActionId } from "../../types/workflows";
-import type { MediaUpdatePayload } from "../../hooks/useMediaSession";
+import type { MediaUpdatePayload, NotificationEventPayload } from "../../types/ipc";
 
 let cachedCapabilities: PlatformCapabilities | null = null;
 
@@ -103,17 +103,7 @@ export const platformApi = {
     return tauriInvoke<boolean>("check_notification_access");
   },
   async getNotifications() {
-    return tauriInvoke<
-      Array<{
-        id: number;
-        app_name: string;
-        title: string;
-        body: string;
-        timestamp: number;
-        aumid: string | null;
-        icon: string | null;
-      }>
-    >("get_notifications");
+    return tauriInvoke<NotificationEventPayload[]>("get_notifications");
   },
   async dismissNotification(id: number) {
     return tauriInvoke("dismiss_notification", { id });
@@ -123,6 +113,9 @@ export const platformApi = {
   },
   async activateAppByAumid(aumid: string) {
     return tauriInvoke("activate_app_by_aumid", { aumid });
+  },
+  async openSettingsWindow(category?: string) {
+    return tauriInvoke("open_settings_window", category ? { category } : undefined);
   },
 
   async getSystemVolume() {

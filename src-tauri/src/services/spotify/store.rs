@@ -122,23 +122,9 @@ pub fn temp_spotify_path(path: &Path) -> PathBuf {
 /// Saves credentials to `path` atomically, protecting them at rest when the
 /// platform supports it. Never writes plaintext on Windows.
 pub fn save_to_path(path: &Path, creds: &SpotifyCredentials) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("Failed to create credentials directory: {e}"))?;
-    }
-
     let bytes = encode_for_storage(creds)?;
-
-    let tmp = temp_spotify_path(path);
-    if let Err(e) = std::fs::write(&tmp, &bytes) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(format!("Failed to write credentials: {e}"));
-    }
-    if let Err(e) = std::fs::rename(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(format!("Failed to replace credentials file: {e}"));
-    }
-
+    crate::core::paths::write_atomic_bytes(path, &bytes)
+        .map_err(|e| format!("Failed to write credentials: {e}"))?;
     restrict_file_permissions(path);
     Ok(())
 }

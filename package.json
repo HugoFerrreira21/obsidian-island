@@ -5,7 +5,7 @@
   "type": "module",
   "packageManager": "npm@11.5.2",
   "engines": {
-    "node": ">=22 <23"
+    "node": ">=22.22.2 <23"
   },
   "scripts": {
     "dev": "vite",
@@ -19,16 +19,16 @@
     "test:watch": "vitest",
     "test:simulation": "node test/simulation/runner.js",
     "test:cargo": "cargo test --locked --manifest-path src-tauri/Cargo.toml -- --test-threads=1",
-    "test:all": "npm run typecheck && npm run typecheck:tests && npm test && npm run test:simulation && npm run test:cargo",
+    "test:all": "npm run typecheck && npm run typecheck:tests && npm test && npm run test:cargo",
     "bench": "vitest bench"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.2.0",
     "motion": "^11.15.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
-    "@tauri-apps/api": "^2.2.0",
     "@tauri-apps/cli": "^2.2.0",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",

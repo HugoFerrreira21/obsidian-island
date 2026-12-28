@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 interface ContextMenuState {
   isOpen: boolean;
@@ -40,6 +40,12 @@ export function useDesktopGestures({
       longPressTimerRef.current = null;
     }
   }, []);
+
+  useEffect(() => {
+    return () => {
+      clearLongPress();
+    };
+  }, [clearLongPress]);
 
   // Réinitialise l'état du geste en cours SANS déclencher de swipe.
   // Utilisé sur pointercancel, blur fenêtre ou fin de drag de fenêtre volontaire.

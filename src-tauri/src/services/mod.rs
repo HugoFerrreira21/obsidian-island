@@ -5,12 +5,19 @@ pub mod logging;
 pub mod media;
 pub mod notifications;
 pub mod spotify;
+pub mod supervisor;
 pub mod system;
 
 pub use com::ensure_com_initialized;
+pub use supervisor::{global_supervisor, install_panic_hook, ServiceSupervisor};
 
 /// Unified setup hook helper called from lib.rs setup callback.
 pub fn setup_services(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(desktop)]
+    {
+        use tauri::Manager;
+        app.manage(global_supervisor().clone());
+    }
     #[cfg(target_os = "windows")]
     {
         let handle = app.handle().clone();

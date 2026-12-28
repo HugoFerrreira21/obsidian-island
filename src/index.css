@@ -13,14 +13,16 @@
   --obsidian-border: rgba(255, 255, 255, 0.10);
   --obsidian-text: #ffffff;
   --obsidian-text-muted: rgba(255, 255, 255, 0.65);
-  --obsidian-accent: #5839F2;
+  --obsidian-accent: #EB0028;
   --obsidian-shadow: none;
 }
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+@layer base {
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
 }
 
 html, body, #root {
@@ -116,19 +118,6 @@ body {
    These classes provide screen reader-only content and keyboard navigation support.
    ============================================================================= */
 
-/* Screen reader only content - visually hidden but accessible to screen readers */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border-width: 0;
-}
-
 /* Focus visible for keyboard navigation */
 *:focus-visible {
   outline: 2px solid rgba(255, 255, 255, 0.8);
@@ -151,9 +140,15 @@ body {
   top: 0;
 }
 
-/* High contrast mode support */
+/* High contrast mode support (scoped to surfaces and interactive controls) */
 @media (prefers-contrast: high) {
-  * {
+  .pill-container,
+  [role="dialog"],
+  button,
+  [role="switch"],
+  [role="slider"],
+  input,
+  select {
     border: 1px solid currentColor;
   }
 }

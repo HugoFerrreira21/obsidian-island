@@ -186,10 +186,11 @@ pub fn list_monitors(window: tauri::Window) -> Result<Vec<MonitorInfo>, String> 
             .unwrap_or(idx == 0);
         let size = m.size();
         let pos = m.position();
-        let sf = if m.scale_factor() <= 0.0 {
+        let sf = m.scale_factor();
+        let sf = if !sf.is_finite() || sf <= 0.0 {
             1.0
         } else {
-            m.scale_factor()
+            sf
         };
         let label = if is_primary {
             format!(
@@ -222,17 +223,19 @@ pub fn list_monitors(_window: tauri::Window) -> Result<Vec<MonitorInfo>, String>
 }
 
 #[cfg(desktop)]
-pub fn apply_monitor_profile_to_window(
+pub fn apply_monitor_profile_to_window_with_persist(
     window: &tauri::Window,
     width: Option<f64>,
+    persist_clamped: bool,
 ) -> Result<f64, String> {
     let monitor = get_target_monitor(window)?;
     sync_monitor_rect(&monitor);
     let monitor_size = monitor.size();
-    let sf = if monitor.scale_factor() <= 0.0 {
+    let raw_sf = monitor.scale_factor();
+    let sf = if !raw_sf.is_finite() || raw_sf <= 0.0 {
         1.0
     } else {
-        monitor.scale_factor()
+        raw_sf
     };
     set_current_scale_factor(sf);
     let mw = monitor_size.width as f64 / sf;
@@ -248,7 +251,7 @@ pub fn apply_monitor_profile_to_window(
         .unwrap_or_else(get_current_x_offset);
     let max_abs_offset = ((mw - logical_width) / 2.0 - 12.0).max(0.0);
     let clamped_offset = saved_offset.clamp(-max_abs_offset, max_abs_offset);
-    set_current_x_offset_live(clamped_offset, true);
+    set_current_x_offset_live(clamped_offset, persist_clamped);
     recenter_pill(window, logical_width)?;
 
     if let Some(app_handle) = WINDOW_APP_HANDLE.get() {
@@ -266,6 +269,14 @@ pub fn apply_monitor_profile_to_window(
 }
 
 #[cfg(desktop)]
+pub fn apply_monitor_profile_to_window(
+    window: &tauri::Window,
+    width: Option<f64>,
+) -> Result<f64, String> {
+    apply_monitor_profile_to_window_with_persist(window, width, true)
+}
+
+#[cfg(desktop)]
 #[tauri::command(rename_all = "snake_case")]
 pub fn set_target_monitor(
     window: tauri::Window,
@@ -276,7 +287,7 @@ pub fn set_target_monitor(
     let normalized = monitor_name.filter(|s| !s.trim().is_empty());
     store_target_monitor_name(normalized.clone());
     let _ = crate::core::settings::update_window_monitor_in_settings(normalized);
-    apply_monitor_profile_to_window(&pill_window, width)
+    apply_monitor_profile_to_window_with_persist(&pill_window, width, true)
 }
 
 #[cfg(not(desktop))]
@@ -293,7 +304,11 @@ pub fn set_target_monitor(
 pub fn get_scale_factor(window: tauri::Window) -> Result<f64, String> {
     let monitor = get_target_monitor(&window)?;
     let sf = monitor.scale_factor();
-    let scale_factor = if sf <= 0.0 { 1.0 } else { sf };
+    let scale_factor = if !sf.is_finite() || sf <= 0.0 {
+        1.0
+    } else {
+        sf
+    };
     set_current_scale_factor(scale_factor);
     Ok(scale_factor)
 }

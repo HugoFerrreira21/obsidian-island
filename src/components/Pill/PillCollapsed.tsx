@@ -70,7 +70,7 @@ export const PillCollapsed = forwardRef<HTMLDivElement, PillCollapsedProps>(func
     isSleeping = false,
     audioLevel,
     audioLevelEnabled = false,
-    accentColor = "#5839F2",
+    accentColor = "#EB0028",
     hasMediaPlaying,
     isPlaying,
     showMediaInIdle,

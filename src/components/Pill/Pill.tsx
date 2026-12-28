@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { emit, listen } from "@tauri-apps/api/event";
+import { createPortal } from "react-dom";
+import { motion, AnimatePresence, MotionConfig } from "motion/react";
+import { listen } from "@tauri-apps/api/event";
 import { usePillState } from "../../hooks/usePillState";
 import { useMediaSession } from "../../hooks/useMediaSession";
 import { usePauseOtherSessions } from "../../hooks/usePauseOtherSessions";
@@ -15,8 +16,8 @@ import { hexToRgba } from "../../lib/albumAmbilight";
 import { platformApi } from "../../lib/platform";
 import { playMorphSound } from "../../lib/sound";
 import { isTauriAvailable, tauriInvoke } from "../../lib/tauri";
-import { createPillThemeTokens, resolveReducedMotion } from "./themeTokens";
-import { springConfig } from "./animations";
+import { createPillThemeTokens, useReducedMotionPreference } from "./themeTokens";
+import { scaleSpringForSpeed, springConfig } from "./animations";
 import { NotificationToast } from "./modules/NotificationModule";
 import { VolumeHudToast } from "./modules/VolumeHudToast";
 import { BluetoothToast } from "./modules/BluetoothToast";
@@ -26,6 +27,9 @@ import { useWindowSync, type HitTestShape } from "./hooks/useWindowSync";
 import { clampHorizontalOffset, computeMaxHorizontalOffset } from "../../utils/geometry";
 import { createSerialTaskQueue } from "../../utils/serialTaskQueue";
 import { formatClockDate, formatClockTime, formatShortClockDate } from "../../utils/clock";
+import { createLogger } from "../../lib/logger";
+
+const logger = createLogger("Pill");
 
 export type { HitTestShape };
 const EXP_TABS: ExpandedTab[] = ["media", "notifications"];
@@ -43,7 +47,12 @@ export function Pill() {
     mediaSession.media,
     mediaSession.pauseOtherSessions
   );
-  const isNotch = appSettings.appearance.mode === "notch", reducedMotion = resolveReducedMotion(appSettings.motion.reduced_motion_override);
+  const isNotch = appSettings.appearance.mode === "notch";
+  const reducedMotion = useReducedMotionPreference(appSettings.motion.reduced_motion_override);
+  const animationSpeed = appSettings.motion.animation_speed ?? 1.0;
+  const expandSpring = useMemo(() => scaleSpringForSpeed(springConfig.appleExpand, animationSpeed), [animationSpeed]);
+  const collapseSpring = useMemo(() => scaleSpringForSpeed(springConfig.appleCollapse, animationSpeed), [animationSpeed]);
+  const snappySpring = useMemo(() => scaleSpringForSpeed(springConfig.snappy, animationSpeed), [animationSpeed]);
   const autoHide = appSettings.behavior.auto_hide_fullscreen !== false, { isForegroundFullscreen } = useFullscreenDetection({ enabled: autoHide });
   const isFullscreenPeek = isForegroundFullscreen && autoHide;
   const useAlbumAccent = appSettings.appearance.use_album_accent !== false;
@@ -52,7 +61,7 @@ export function Pill() {
   const effectiveAccent =
     useAlbumAccent && albumAccent
       ? albumAccent
-      : appSettings.appearance.accent_color || "#5839F2";
+      : appSettings.appearance.accent_color || "#EB0028";
   const themeTokens = useMemo(() => createPillThemeTokens({ opacity: appSettings.appearance.opacity ?? 94, accentColor: effectiveAccent }), [appSettings.appearance.opacity, effectiveAccent]);
   const [bootPhase, setBootPhase] = useState<"dot" | "morph" | "complete">("dot"), [activeTab, setActiveTab] = useState<ExpandedTab>("media");
   const clockFormat = appSettings.layout.idle_indicators.clock_format === "12h" ? "12h" : "24h";
@@ -62,7 +71,7 @@ export function Pill() {
   const time = useMemo(() => formatClockTime(clockNow, clockFormat), [clockNow, clockFormat]);
   const dateStr = useMemo(() => formatClockDate(clockNow), [clockNow]);
   const shortDateStr = useMemo(() => formatShortClockDate(clockNow), [clockNow]);
-  const containerRef = useRef<HTMLDivElement>(null), pillToggleRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const [isPeekRetracted, setIsPeekRetracted] = useState(false);
   const [isMascotSleeping, setIsMascotSleeping] = useState(false);
 
@@ -245,7 +254,7 @@ export function Pill() {
 
   useEffect(() => {
     if (!isTauriAvailable()) return;
-    void emit("obsidian://window_width_updated", targetStyle.width).catch(() => {});
+    void tauriInvoke("notify_window_width", { width: targetStyle.width }).catch(() => {});
   }, [targetStyle.width]);
 
   const lastWheelTsRef = useRef<number>(0);
@@ -643,9 +652,7 @@ export function Pill() {
   }, [cancelGesture, finishDrag]);
 
   const openSettingsWindow = useCallback(() => {
-    void tauriInvoke("dispatch_workflow_action", {
-      actionId: "open_settings_window",
-    }).catch(() => {});
+    void platformApi.openSettingsWindow().catch(() => {});
     collapsePill();
   }, [collapsePill]);
 
@@ -672,7 +679,7 @@ export function Pill() {
       await dismissNotification(id);
       handleClickOutside();
     } catch (error) {
-      console.warn("[Pill] Failed to activate notification", error);
+      logger.warn("Failed to activate notification", error);
     }
   }, [clearLatest, dismissNotification, handleClickOutside]);
 
@@ -680,8 +687,8 @@ export function Pill() {
     if (action.id === "toggle_expand") { isExpanded ? handleClickOutside() : expandPill(); return; }
     if (action.id === "open_media_tab") { expandPill(); setActiveTab("media"); }
     if (action.id === "open_notifications_tab") { expandPill(); setActiveTab("notifications"); }
-    if (action.id === "open_settings_tab") { collapsePill(); }
-  }, [collapsePill, expandPill, handleClickOutside, isExpanded]));
+    if (action.id === "open_settings_tab") { openSettingsWindow(); }
+  }, [expandPill, handleClickOutside, isExpanded, openSettingsWindow]));
 
   useEffect(() => {
     if (!isExpanded) return;
@@ -695,13 +702,13 @@ export function Pill() {
   const userAlpha = Math.max(0.15, Math.min(1, rawOpacity));
   const borderAlpha = Math.max(0.08, Math.min(0.16, userAlpha * 0.16)).toFixed(2);
   const surfaceBg = isBooting && bootPhase === "dot"
-    ? "rgba(88, 57, 242, 0.96)"
+    ? "rgba(235, 0, 40, 0.96)"
     : isExpanded
     ? `rgba(10, 10, 16, ${Math.min(0.96, userAlpha + 0.05).toFixed(2)})`
     : `rgba(6, 6, 10, ${userAlpha.toFixed(2)})`;
 
   return (
-    <>
+    <MotionConfig reducedMotion={reducedMotion ? "always" : "user"}>
       <ScreenReaderLiveRegions polite={politeAnnouncement} assertive={assertiveAnnouncement} />
       <motion.div
         ref={containerRef}
@@ -745,7 +752,7 @@ export function Pill() {
             : `${targetStyle.borderRadius}px`,
           backgroundColor: surfaceBg,
         }}
-        transition={reducedMotion ? { duration: 0.1 } : isBooting ? springConfig.snappy : isExpanded ? springConfig.appleExpand : springConfig.appleCollapse}
+        transition={reducedMotion ? { duration: 0.1 } : isBooting ? snappySpring : isExpanded ? expandSpring : collapseSpring}
         whileTap={!isExpanded ? { scale: 0.965, originY: 0, transition: { duration: 0.08 } } : undefined}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
@@ -803,7 +810,6 @@ export function Pill() {
           ) : !isBooting && !isExpanded ? (
             <PillCollapsed
               key="pill-collapsed"
-              toggleRef={pillToggleRef}
               time={time}
               date={showIdleClockDate ? shortDateStr : null}
               showClock={showIdleClock}
@@ -846,25 +852,30 @@ export function Pill() {
               dateStr={dateStr}
               vinylCover={appSettings.appearance?.vinyl_cover !== false}
               reducedMotion={reducedMotion}
-              restoreFocusRef={pillToggleRef}
+              restoreFocusRef={containerRef}
               onDragStart={handlePointerDown}
               onOpenSettingsWindow={openSettingsWindow}
               swipeHandlers={gestureHandlers}
             />
           )}
         </AnimatePresence>
-        {contextMenu.isOpen && (
+      </motion.div>
+      {contextMenu.isOpen && typeof document !== "undefined" &&
+        createPortal(
           <div className="fixed inset-0 z-[120]" onClick={closeContextMenu}>
-            <div className="absolute min-w-[150px] rounded-xl border border-white/15 bg-black/85 backdrop-blur-md p-1.5" style={{ left: contextMenu.x, top: contextMenu.y }}>
+            <div
+              className="absolute min-w-[150px] rounded-xl border border-white/15 bg-black/85 backdrop-blur-md p-1.5"
+              style={{ left: contextMenu.x, top: contextMenu.y }}
+            >
               <button className="w-full text-left text-[11px] text-white/85 px-2.5 py-1.5 rounded-lg hover:bg-white/10" onClick={() => { togglePill(); closeContextMenu(); }}>{isExpanded ? "Réduire" : "Déplier"}</button>
               <button className="w-full text-left text-[11px] text-white/85 px-2.5 py-1.5 rounded-lg hover:bg-white/10" onClick={() => { openSettingsWindow(); closeContextMenu(); }}>Réglages...</button>
               {Math.abs(horizontalOffset) > 2 && (
                 <button className="w-full text-left text-[11px] text-indigo-300 hover:text-white px-2.5 py-1.5 rounded-lg hover:bg-white/10" onClick={() => { updateHorizontalOffset(0, true); closeContextMenu(); }}>Recentrer au milieu</button>
               )}
             </div>
-          </div>
+          </div>,
+          document.body
         )}
-      </motion.div>
-    </>
+    </MotionConfig>
   );
 }

@@ -17,15 +17,20 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use super::hit_test::{evaluate_client_point, unpack_nchittest_lparam, HIT_TEST_SHAPE};
 use super::monitor::{
-    apply_monitor_profile_to_window, sync_monitor_profile_from_raw, MonitorProfileChangedPayload,
+    apply_monitor_profile_to_window_with_persist, sync_monitor_profile_from_raw,
+    MonitorProfileChangedPayload,
 };
 use super::state::{
     get_current_scale_factor, get_current_x_offset, set_current_scale_factor,
     set_current_x_offset_live, WINDOW_APP_HANDLE,
 };
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[cfg(target_os = "windows")]
 pub const OBSIDIAN_SUBCLASS_ID: usize = 0x4F42_5349; // ASCII 'OBSI'
+
+#[cfg(target_os = "windows")]
+static DISPLAY_CHANGE_PENDING: AtomicBool = AtomicBool::new(false);
 
 #[cfg(target_os = "windows")]
 unsafe extern "system" fn window_subclass_proc(
@@ -36,7 +41,7 @@ unsafe extern "system" fn window_subclass_proc(
     uidsubclass: usize,
     _dwrefdata: usize,
 ) -> LRESULT {
-    match umsg {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match umsg {
         WM_NCHITTEST => {
             let (screen_x, screen_y) = unpack_nchittest_lparam(lparam.0);
             let mut pt = POINT {
@@ -51,7 +56,7 @@ unsafe extern "system" fn window_subclass_proc(
             let mut rect = RECT::default();
             let _ = GetClientRect(hwnd, &mut rect);
             let client_logical_w = (rect.right - rect.left) as f64 / scale;
-            let x_offset = shape.x_offset.unwrap_or_else(|| {
+            let x_offset = shape.x_offset.filter(|v| v.is_finite()).unwrap_or_else(|| {
                 if client_logical_w > shape.width {
                     (client_logical_w - shape.width) / 2.0
                 } else {
@@ -68,6 +73,9 @@ unsafe extern "system" fn window_subclass_proc(
             }
         }
         WM_DPICHANGED => {
+            if lparam.0 == 0 {
+                return DefSubclassProc(hwnd, umsg, wparam, lparam);
+            }
             let new_dpi = (wparam.0 as u32 & 0xFFFF) as f64;
             let scale_factor = if new_dpi > 0.0 { new_dpi / 96.0 } else { 1.0 };
             set_current_scale_factor(scale_factor);
@@ -77,11 +85,6 @@ unsafe extern "system" fn window_subclass_proc(
             let suggested_h = suggested_rect.bottom - suggested_rect.top;
 
             let hmonitor = MonitorFromRect(&suggested_rect, MONITOR_DEFAULTTONEAREST);
-            // MONITORINFOEXW (not MONITORINFO) so `szDevice` is filled: the
-            // device name is required to rebuild the same profile key that
-            // the `tauri::Monitor`-based paths produce. Without it, a
-            // mixed-DPI move would keep the previous monitor's profile key
-            // and later offset persistence would corrupt that profile.
             let mut mi = MONITORINFOEXW::default();
             mi.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
 
@@ -95,9 +98,6 @@ unsafe extern "system" fn window_subclass_proc(
                         .unwrap_or(mi.szDevice.len());
                     let device_name = String::from_utf16_lossy(&mi.szDevice[..dev_len]);
 
-                    // Sync rect + profile key + monitor name BEFORE any offset
-                    // is read or persisted, so offset writes land in the new
-                    // monitor's profile bucket.
                     let profile_key = sync_monitor_profile_from_raw(
                         &device_name,
                         rc.left,
@@ -108,9 +108,6 @@ unsafe extern "system" fn window_subclass_proc(
                     );
 
                     let mon_w = rc.right - rc.left;
-                    // Load the offset saved for the NEW profile (falling back
-                    // to the current live offset) instead of reusing the
-                    // previous profile's offset.
                     let saved_offset = crate::core::settings::get_window_x_offset_for_profile(
                         Some(profile_key.as_str()),
                     )
@@ -120,9 +117,6 @@ unsafe extern "system" fn window_subclass_proc(
                     let max_abs_offset =
                         ((monitor_logical_w - pill_logical_w) / 2.0 - 12.0).max(0.0);
                     let clamped_offset = saved_offset.clamp(-max_abs_offset, max_abs_offset);
-                    // Live-update only: persisting here would rewrite settings
-                    // in the middle of a DPI transition; the profile key is
-                    // now correct for any future drag persistence.
                     set_current_x_offset_live(clamped_offset, false);
 
                     let offset_px = (clamped_offset * scale_factor).round() as i32;
@@ -155,10 +149,6 @@ unsafe extern "system" fn window_subclass_proc(
                 SWP_NOZORDER | SWP_NOACTIVATE,
             );
 
-            // The live offset changed to the new profile's saved value: notify
-            // the frontend through the same event contract that
-            // `apply_monitor_profile_to_window` uses, so its horizontal-offset
-            // state does not go stale after a mixed-DPI move.
             if let Some(payload) = profile_event {
                 if let Some(app_handle) = WINDOW_APP_HANDLE.get() {
                     let _ = app_handle.emit("monitor-profile-changed", payload);
@@ -175,23 +165,42 @@ unsafe extern "system" fn window_subclass_proc(
             DefSubclassProc(hwnd, umsg, wparam, lparam)
         }
         _ => DefSubclassProc(hwnd, umsg, wparam, lparam),
+    }));
+
+    match result {
+        Ok(lres) => lres,
+        Err(_) => {
+            log::error!("Panic caught inside Win32 window_subclass_proc for msg {umsg}");
+            DefSubclassProc(hwnd, umsg, wparam, lparam)
+        }
     }
 }
 
 #[cfg(target_os = "windows")]
 fn schedule_display_change_refresh() {
-    if let Some(app_handle) = WINDOW_APP_HANDLE.get() {
-        let handle = app_handle.clone();
-        let _ = app_handle.run_on_main_thread(move || {
-            let main_window = handle
+    if DISPLAY_CHANGE_PENDING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let Some(app_handle) = WINDOW_APP_HANDLE.get() else {
+        DISPLAY_CHANGE_PENDING.store(false, Ordering::Release);
+        return;
+    };
+    let handle = app_handle.clone();
+    std::thread::spawn(move || {
+        // Debounce transient display reconfigurations (RDP, sleep, mode switch).
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        DISPLAY_CHANGE_PENDING.store(false, Ordering::Release);
+        let inner_handle = handle.clone();
+        let _ = handle.run_on_main_thread(move || {
+            let main_window = inner_handle
                 .get_webview_window("main")
-                .or_else(|| handle.webview_windows().values().next().cloned());
+                .or_else(|| inner_handle.webview_windows().values().next().cloned());
             if let Some(wv) = main_window {
                 let win: tauri::Window = wv.as_ref().window();
-                let _ = apply_monitor_profile_to_window(&win, None);
+                let _ = apply_monitor_profile_to_window_with_persist(&win, None, false);
             }
         });
-    }
+    });
 }
 
 #[cfg(target_os = "windows")]

@@ -433,17 +433,34 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
     return true;
   }, [clearError, handleError, latestNotification, triggerActivity]);
 
+  const latestNotificationRef = useRef<SystemNotification | null>(latestNotification);
+  latestNotificationRef.current = latestNotification;
+  const notificationPhaseRefLocal = useRef(notificationPhase);
+  notificationPhaseRefLocal.current = notificationPhase;
+  const historyHydratedRef = useRef(false);
+
   // Clear latest notification (user dismissed toast early)
   const clearLatest = useCallback(() => {
     setLatestNotification(null);
-    if (latestTimeoutRef.current) clearTimeout(latestTimeoutRef.current);
-    if (phaseTimeoutRef.current) clearTimeout(phaseTimeoutRef.current);
-    
+    if (latestTimeoutRef.current) {
+      clearTimeout(latestTimeoutRef.current);
+      latestTimeoutRef.current = null;
+    }
+    if (phaseTimeoutRef.current) {
+      clearTimeout(phaseTimeoutRef.current);
+      phaseTimeoutRef.current = null;
+    }
+    if (newNotificationTimeoutRef.current) {
+      clearTimeout(newNotificationTimeoutRef.current);
+      newNotificationTimeoutRef.current = null;
+    }
+
     // Skip to showing phase (badge still visible)
-    if (notificationPhase === "incoming" || notificationPhase === "absorbing") {
+    const phase = notificationPhaseRefLocal.current;
+    if (phase === "incoming" || phase === "absorbing") {
       setNotificationPhase("showing");
     }
-  }, [notificationPhase]);
+  }, []);
 
   // Initial access check
   useEffect(() => {
@@ -455,38 +472,43 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
       const raw =
         localStorage.getItem(NOTIFICATION_HISTORY_KEY) ??
         localStorage.getItem(LEGACY_NOTIFICATION_HISTORY_KEY);
-      if (!raw) return;
-      const parsed: unknown = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return;
-      // Validate per-item shape so a corrupt entry doesn't crash list rendering.
-      const valid: SystemNotification[] = [];
-      for (const item of parsed) {
-        if (!item || typeof item !== "object") continue;
-        const n = item as Record<string, unknown>;
-        if (
-          typeof n.id !== "number" ||
-          typeof n.appName !== "string" ||
-          typeof n.title !== "string" ||
-          typeof n.body !== "string" ||
-          typeof n.timestamp !== "number"
-        ) continue;
-        valid.push({
-          id: n.id,
-          appName: n.appName,
-          title: n.title,
-          body: n.body,
-          timestamp: n.timestamp,
-          aumid: typeof n.aumid === "string" ? n.aumid : undefined,
-          icon: typeof n.icon === "string" ? n.icon : undefined,
-        });
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          // Validate per-item shape so a corrupt entry doesn't crash list rendering.
+          const valid: SystemNotification[] = [];
+          for (const item of parsed) {
+            if (!item || typeof item !== "object") continue;
+            const n = item as Record<string, unknown>;
+            if (
+              typeof n.id !== "number" ||
+              typeof n.appName !== "string" ||
+              typeof n.title !== "string" ||
+              typeof n.body !== "string" ||
+              typeof n.timestamp !== "number"
+            ) continue;
+            valid.push({
+              id: n.id,
+              appName: n.appName,
+              title: n.title,
+              body: n.body,
+              timestamp: n.timestamp,
+              aumid: typeof n.aumid === "string" ? n.aumid : undefined,
+              icon: typeof n.icon === "string" ? n.icon : undefined,
+            });
+          }
+          setHistory(valid.slice(0, MAX_NOTIFICATION_HISTORY));
+        }
       }
-      setHistory(valid.slice(0, MAX_NOTIFICATION_HISTORY));
     } catch {
       // ignore malformed history cache
+    } finally {
+      historyHydratedRef.current = true;
     }
   }, []);
 
   useEffect(() => {
+    if (!historyHydratedRef.current) return;
     const trimmed = history.slice(0, MAX_NOTIFICATION_HISTORY);
     try {
       localStorage.setItem(
@@ -546,28 +568,26 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
   resetIdleTimerRef.current = resetIdleTimer;
 
   // Refetch when access is granted after mount, without re-subscribing listeners.
+  const prevHasAccessRef = useRef(hasAccess);
   useEffect(() => {
-    if (hasAccess) {
+    if (hasAccess && !prevHasAccessRef.current) {
       fetchNotificationsRef.current();
     }
+    prevHasAccessRef.current = hasAccess;
   }, [hasAccess]);
 
   // Real-time: listen for Windows notification events from backend; fallback poll as backup.
-  // Mount-only on purpose: every volatile callback is read through the refs
-  // above, so activity-level or access changes never re-run this effect and
-  // never open event-loss windows between cleanup and re-subscription.
-  // Polling-interval changes are handled by the dedicated effect below.
+  // Uses a per-effect `cancelled` flag so React 18 StrictMode double-mounts never leak listeners.
   useEffect(() => {
-    // Re-arm on every effect setup so a previous cleanup doesn't keep the hook dead.
+    let cancelled = false;
     isMountedRef.current = true;
 
     fetchNotificationsRef.current();
-    startPollingRef.current();
 
     // Only notification-added may animate a toast. notification-icon updates
     // existing entries after native extraction and can never resurrect one.
     const handleNotificationEvent = (n: NotificationEventPayload, isNew: boolean) => {
-      if (!isMountedRef.current || hasBoundedId(dismissedIdsRef.current, n.id)) return;
+      if (cancelled || !isMountedRef.current || hasBoundedId(dismissedIdsRef.current, n.id)) return;
       const mapped = mapNotificationPayload(n);
       const isUnseen = isNew && addBoundedId(seenNotificationIdsRef.current, mapped.id);
       const pending = pendingEventsRef.current.get(mapped.id);
@@ -599,12 +619,10 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
       }
     };
 
-    // If listen() resolves AFTER cleanup ran, call the returned unlisten
-    // immediately so we don't leak a dangling subscription.
     listen<NotificationEventPayload>("notification-added", (event) => {
       handleNotificationEvent(event.payload, true);
     }).then((fn) => {
-      if (!isMountedRef.current) {
+      if (cancelled) {
         fn();
         return;
       }
@@ -614,7 +632,7 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
     listen<NotificationEventPayload>("notification-icon", (event) => {
       handleNotificationEvent(event.payload, false);
     }).then((fn) => {
-      if (!isMountedRef.current) {
+      if (cancelled) {
         fn();
         return;
       }
@@ -623,10 +641,10 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
 
     // Fallback: generic change event (for removals, or if interception failed)
     listen("notification-changed", () => {
-      if (!isMountedRef.current) return;
+      if (cancelled || !isMountedRef.current) return;
       fetchNotificationsRef.current();
     }).then((fn) => {
-      if (!isMountedRef.current) {
+      if (cancelled) {
         fn();
         return;
       }
@@ -634,7 +652,7 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
     }).catch(() => {});
 
     const onVisibilityChange = () => {
-      if (!isMountedRef.current) return;
+      if (cancelled || !isMountedRef.current) return;
 
       if (document.hidden) {
         stopPollingRef.current();
@@ -648,6 +666,7 @@ export function useNotifications(pollInterval = FALLBACK_POLL_MS): UseNotificati
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
+      cancelled = true;
       isMountedRef.current = false;
       stopPollingRef.current();
       if (latestTimeoutRef.current) clearTimeout(latestTimeoutRef.current);

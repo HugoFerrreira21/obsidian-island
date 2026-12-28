@@ -22,17 +22,20 @@ use windows::UI::Notifications::Management::{
 
 #[cfg(target_os = "windows")]
 #[tauri::command(async)]
-pub fn check_notification_access() -> Result<bool, String> {
+pub fn check_notification_access(app_handle: tauri::AppHandle) -> Result<bool, String> {
     ensure_com_initialized();
     let status = poll_notification_access()?;
     let allowed = status == UserNotificationListenerAccessStatus::Allowed;
     NOTIFICATION_ACCESS_GRANTED.store(allowed, Ordering::Relaxed);
+    if allowed {
+        listener::setup_notifications(&app_handle);
+    }
     Ok(allowed)
 }
 
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
-pub fn check_notification_access() -> Result<bool, String> {
+pub fn check_notification_access(_app_handle: tauri::AppHandle) -> Result<bool, String> {
     Ok(false)
 }
 
@@ -73,12 +76,6 @@ pub fn get_notifications(app_handle: tauri::AppHandle) -> Result<Vec<SystemNotif
     let mut result = get_cached_notifications();
     result.sort_by_key(|n| std::cmp::Reverse(n.id));
     result.truncate(15);
-    // Cached toasts may have left Action Center while another notification
-    // from the same app was extracting. Hydration above supplies ready icons;
-    // this also retries eligible failures without spawning Loading waiters.
-    for notification in &result {
-        listener::schedule_icon_enrichment(&app_handle, notification.clone());
-    }
     Ok(result)
 }
 
@@ -146,11 +143,6 @@ const MAX_AUMID_CHARS: usize = 256;
 
 /// Validates an AppUserModelID before it is used in a `shell:AppsFolder`
 /// activation path.
-///
-/// Rejects path separators, control characters, `..` sequences and abusive
-/// lengths, while preserving legitimate AUMIDs — including legacy desktop
-/// AUMIDs of the form `{GUID}\App.Name` which contain a single valid
-/// backslash after a braced GUID prefix.
 pub fn validate_aumid(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -167,6 +159,9 @@ pub fn validate_aumid(raw: &str) -> Result<String, String> {
     }
     if trimmed.contains('/') {
         return Err("AUMID must not contain path separators".to_string());
+    }
+    if trimmed.contains(['"', '\'', '&', '|', ';', '`', '$', '%', '>', '<', '^']) {
+        return Err("AUMID contains invalid characters".to_string());
     }
     if trimmed.contains('\\') && !is_legacy_guid_prefixed_aumid(trimmed) {
         return Err("AUMID contains an invalid path separator".to_string());

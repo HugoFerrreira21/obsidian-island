@@ -47,8 +47,22 @@ export function BluetoothToast({ device, onDismiss }: BluetoothToastProps) {
         e.stopPropagation();
         onDismiss?.();
       }}
-      role="status"
+      onKeyDown={(e) => {
+        if (!onDismiss) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          onDismiss();
+        }
+      }}
+      role={onDismiss ? "button" : "status"}
+      tabIndex={onDismiss ? 0 : undefined}
       aria-live="polite"
+      aria-label={
+        onDismiss
+          ? `${device.name} ${device.connected ? "Bluetooth connecté" : "Bluetooth déconnecté"}, fermer`
+          : undefined
+      }
     >
       <div className="flex items-center gap-2.5 min-w-0">
         <div

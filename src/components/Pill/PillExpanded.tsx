@@ -93,7 +93,7 @@ export function PillExpanded({
   onTabChange,
   onClose,
   mediaSession,
-  accentColor = "#5839F2",
+  accentColor = "#EB0028",
   thumbnail = null,
   notifications,
   hasNotificationAccess,

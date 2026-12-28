@@ -110,13 +110,32 @@ export function useCrashRecovery(
     };
   }, [maxCrashReports]);
 
-  // Save crash history to localStorage
+  // Save crash history to localStorage (serialize Error objects cleanly)
   const saveCrashHistory = useCallback((history: CrashReport[]) => {
     try {
-      localStorage.setItem("obsidian_crash_history", JSON.stringify(history));
+      const serializable = history.map((entry) => ({
+        ...entry,
+        error:
+          entry.error instanceof Error
+            ? { name: entry.error.name, message: entry.error.message, stack: entry.error.stack }
+            : entry.error,
+      }));
+      localStorage.setItem("obsidian_crash_history", JSON.stringify(serializable));
     } catch {
       // Ignore localStorage errors
     }
+  }, []);
+
+  const triggerRecoveryRef = useRef<() => Promise<void>>(async () => {});
+  const reloadTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (reloadTimeoutRef.current) {
+        clearTimeout(reloadTimeoutRef.current);
+        reloadTimeoutRef.current = null;
+      }
+    };
   }, []);
 
   // Report a crash
@@ -135,7 +154,7 @@ export function useCrashRecovery(
     } = options;
 
     const crashReport: CrashReport = {
-      id: `crash_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      id: `crash_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`,
       timestamp: Date.now(),
       error,
       severity,
@@ -143,7 +162,7 @@ export function useCrashRecovery(
       action,
       stackTrace: error instanceof Error ? error.stack : undefined,
       userAgent: navigator.userAgent,
-      appVersion: (import.meta as any).env?.VITE_APP_VERSION || "unknown",
+      appVersion: (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_APP_VERSION || "1.0.0",
     };
 
     const newHistory = [crashReport, ...crashHistoryRef.current].slice(0, maxCrashReports);
@@ -176,7 +195,7 @@ export function useCrashRecovery(
 
       recoveryTimeoutRef.current = setTimeout(() => {
         if (isMountedRef.current) {
-          triggerRecovery();
+          void triggerRecoveryRef.current();
         }
       }, autoRecoveryDelay);
     }
@@ -228,10 +247,7 @@ export function useCrashRecovery(
     log.warn("Starting recovery sequence");
 
     try {
-      // Clear cache storage only. User data in localStorage (productivity
-      // tasks, notes, timer stats, Prism history) is NOT app-state that a
-      // render crash can corrupt — it is parsed defensively everywhere — so
-      // wiping it on every crash would destroy unrelated user work.
+      // Clear cache storage only; preserve persisted user preferences and history.
       if (typeof window !== "undefined" && "caches" in window) {
         const cacheNames = await caches.keys();
         await Promise.all(
@@ -240,15 +256,22 @@ export function useCrashRecovery(
       }
 
       // Reload the page
-      setTimeout(() => {
-        window.location.reload();
+      if (reloadTimeoutRef.current) clearTimeout(reloadTimeoutRef.current);
+      reloadTimeoutRef.current = setTimeout(() => {
+        if (isMountedRef.current) {
+          window.location.reload();
+        }
       }, 500);
 
     } catch (error) {
       log.error("Recovery failed", error);
-      setIsRecovering(false);
+      if (isMountedRef.current) {
+        setIsRecovering(false);
+      }
     }
   }, [isRecovering]);
+
+  triggerRecoveryRef.current = triggerRecovery;
 
   // Clear crash history
   const clearCrashHistory = useCallback(() => {
@@ -311,7 +334,7 @@ export function createErrorHandler(
 
     // Log additional error info if available
     if (errorInfo) {
-      console.error("[Error Boundary] Component stack:", errorInfo.componentStack);
+      log.error("Component stack", errorInfo.componentStack);
     }
   };
 }
