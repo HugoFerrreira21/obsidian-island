@@ -32,7 +32,7 @@ tauri-plugin-single-instance = "=2.3.0"
 # Windows-only deps (Android builds must not pull these)
 [target.'cfg(target_os = "windows")'.dependencies]
 window-vibrancy = "0.6"
-windows-core = "0.58"
+windows-core = "0.62"
 
 [target.'cfg(target_os = "windows")'.dependencies.windows]
 version = "0.58"
