@@ -1,9 +1,11 @@
 pub mod art;
 pub mod manager;
+pub mod selection;
 pub mod types;
 
 pub use art::*;
 pub use manager::*;
+pub use selection::*;
 pub use types::*;
 
 use crate::services::com::ensure_com_initialized;

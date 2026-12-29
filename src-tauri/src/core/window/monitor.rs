@@ -1,5 +1,5 @@
 //! Moniteurs : identité, ciblage, profils et commandes IPC associées
-//! (`list_monitors`, `set_target_monitor`, `get_scale_factor`).
+//! (`list_monitors`, `set_target_monitor`).
 //!
 //! Extrait de `core/window.rs` ; réexporté par le barrel `core/window.rs`.
 
@@ -298,19 +298,6 @@ pub fn set_target_monitor(
     _width: Option<f64>,
 ) -> Result<f64, String> {
     Err("Monitor selection not supported on mobile".to_string())
-}
-
-#[tauri::command]
-pub fn get_scale_factor(window: tauri::Window) -> Result<f64, String> {
-    let monitor = get_target_monitor(&window)?;
-    let sf = monitor.scale_factor();
-    let scale_factor = if !sf.is_finite() || sf <= 0.0 {
-        1.0
-    } else {
-        sf
-    };
-    set_current_scale_factor(scale_factor);
-    Ok(scale_factor)
 }
 
 #[cfg(test)]

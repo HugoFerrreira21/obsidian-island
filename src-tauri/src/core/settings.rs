@@ -281,10 +281,11 @@ impl AppSettings {
         if !self.motion.animation_speed.is_finite() {
             self.motion.animation_speed = default_animation_speed();
         } else {
-            self.motion.animation_speed = self.motion.animation_speed.clamp(0.25, 3.0);
+            self.motion.animation_speed = self.motion.animation_speed.clamp(0.5, 2.0);
         }
         self.motion.reduced_motion_override = match self.motion.reduced_motion_override.as_str() {
             "system" | "on" | "off" => self.motion.reduced_motion_override,
+            "reduce" => "on".to_string(),
             _ => default_reduced_motion(),
         };
         if !self.window.x_offset.is_finite() {
@@ -878,5 +879,22 @@ mod tests {
             get_window_x_offset_for_profile(Some("DISPLAY1|1920x1080")),
             Some(-40.0)
         );
+    }
+
+    #[test]
+    fn test_motion_settings_sanitization() {
+        let mut slow = AppSettings::default();
+        slow.motion.animation_speed = 0.1;
+        slow.motion.reduced_motion_override = "reduce".to_string();
+        let sanitized_slow = slow.sanitized();
+        assert_eq!(sanitized_slow.motion.animation_speed, 0.5);
+        assert_eq!(sanitized_slow.motion.reduced_motion_override, "on");
+
+        let mut fast = AppSettings::default();
+        fast.motion.animation_speed = 5.0;
+        fast.motion.reduced_motion_override = "invalid".to_string();
+        let sanitized_fast = fast.sanitized();
+        assert_eq!(sanitized_fast.motion.animation_speed, 2.0);
+        assert_eq!(sanitized_fast.motion.reduced_motion_override, "system");
     }
 }

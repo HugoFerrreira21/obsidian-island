@@ -37,14 +37,20 @@ export const springConfig = {
   },
 };
 
+export const MIN_ANIMATION_SPEED = 0.5;
+export const MAX_ANIMATION_SPEED = 2.0;
+
+export function sanitizeAnimationSpeed(animationSpeed: number | undefined): number {
+  return typeof animationSpeed === "number" && Number.isFinite(animationSpeed)
+    ? Math.max(MIN_ANIMATION_SPEED, Math.min(MAX_ANIMATION_SPEED, animationSpeed))
+    : 1.0;
+}
+
 export function scaleSpringForSpeed(
   base: { type: "spring"; stiffness: number; damping: number; mass: number },
   animationSpeed: number | undefined
 ) {
-  const speed =
-    typeof animationSpeed === "number" && Number.isFinite(animationSpeed)
-      ? Math.max(0.5, Math.min(2.5, animationSpeed))
-      : 1.0;
+  const speed = sanitizeAnimationSpeed(animationSpeed);
   if (Math.abs(speed - 1.0) < 0.01) return base;
   return {
     type: "spring" as const,
@@ -54,21 +60,34 @@ export function scaleSpringForSpeed(
   };
 }
 
-export function getPillDurations(reducedMotion: boolean) {
+export function scaleDuration(duration: number, animationSpeed?: number): number {
+  const speed = sanitizeAnimationSpeed(animationSpeed);
+  if (Math.abs(speed - 1.0) < 0.01) return duration;
+  return Math.round((duration / speed) * 1000) / 1000;
+}
+
+export function getPillDurations(reducedMotion: boolean, animationSpeed = 1.0) {
+  if (reducedMotion) {
+    return {
+      fast: 0.05,
+      medium: 0.1,
+      slow: 0.15,
+    };
+  }
   return {
-    fast: reducedMotion ? 0.05 : 0.15,
-    medium: reducedMotion ? 0.1 : 0.25,
-    slow: reducedMotion ? 0.15 : 0.4,
+    fast: scaleDuration(0.15, animationSpeed),
+    medium: scaleDuration(0.25, animationSpeed),
+    slow: scaleDuration(0.4, animationSpeed),
   };
 }
 
-export function createMicroInteractions(reducedMotion: boolean) {
+export function createMicroInteractions(reducedMotion: boolean, animationSpeed = 1.0) {
   const primaryTransition = reducedMotion
     ? { duration: 0.1, ease: "easeOut" as const }
-    : springConfig.snappy;
+    : scaleSpringForSpeed(springConfig.snappy, animationSpeed);
   const subtleTransition = reducedMotion
     ? { duration: 0.1, ease: "easeOut" as const }
-    : springConfig.gentle;
+    : scaleSpringForSpeed(springConfig.gentle, animationSpeed);
 
   return {
     button: {
@@ -89,8 +108,8 @@ export function createMicroInteractions(reducedMotion: boolean) {
   };
 }
 
-export function createNotificationAnimations(reducedMotion: boolean) {
-  const durations = getPillDurations(reducedMotion);
+export function createNotificationAnimations(reducedMotion: boolean, animationSpeed = 1.0) {
+  const durations = getPillDurations(reducedMotion, animationSpeed);
   const reducedTransition = { duration: 0.1, ease: "easeOut" as const };
 
   return {
@@ -116,20 +135,26 @@ export function createNotificationAnimations(reducedMotion: boolean) {
         },
     spring: reducedMotion
       ? reducedTransition
-      : {
-          type: "spring" as const,
-          stiffness: 400,
-          damping: 30,
-          mass: 0.8,
-        },
+      : scaleSpringForSpeed(
+          {
+            type: "spring" as const,
+            stiffness: 400,
+            damping: 30,
+            mass: 0.8,
+          },
+          animationSpeed
+        ),
     absorptionSpring: reducedMotion
       ? reducedTransition
-      : {
-          type: "spring" as const,
-          stiffness: 300,
-          damping: 25,
-          mass: 1,
-        },
+      : scaleSpringForSpeed(
+          {
+            type: "spring" as const,
+            stiffness: 300,
+            damping: 25,
+            mass: 1,
+          },
+          animationSpeed
+        ),
   };
 }
 

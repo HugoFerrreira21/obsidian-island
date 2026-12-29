@@ -1,5 +1,5 @@
 //! Commandes IPC transversales de `core::window` : fenêtre de réglages,
-//! mode de blur, offset X, resize/center, click-through et positionnement.
+//! offset X, resize/center, click-through et positionnement.
 //!
 //! Extrait de `core/window.rs` ; réexporté par le barrel `core/window.rs`.
 
@@ -20,14 +20,11 @@ use super::drag::DRAG_ANCHOR;
 use super::geometry::recenter_pill;
 #[cfg(desktop)]
 use super::monitor::get_target_monitor;
-#[cfg(target_os = "windows")]
-use super::state::apply_hardware_blur;
 #[cfg(desktop)]
 use super::state::{
     emit_global_event, get_current_x_offset, resolve_pill_window, set_current_scale_factor,
     set_current_x_offset_live,
 };
-use super::state::{sanitize_blur_mode, CURRENT_BLUR_MODE};
 #[cfg(desktop)]
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -194,29 +191,6 @@ pub fn open_or_focus_settings_window(app: &tauri::AppHandle) -> Result<(), Strin
     open_settings_window(app.clone(), None)
 }
 
-#[tauri::command]
-pub fn set_window_blur_mode(window: tauri::WebviewWindow, mode: String) -> Result<String, String> {
-    let safe_mode = sanitize_blur_mode(&mode);
-    #[cfg(target_os = "windows")]
-    apply_hardware_blur(&window, safe_mode)?;
-    #[cfg(not(target_os = "windows"))]
-    {
-        if let Ok(mut lock) = CURRENT_BLUR_MODE.lock() {
-            *lock = safe_mode.to_string();
-        }
-    }
-    Ok(safe_mode.to_string())
-}
-
-#[tauri::command]
-pub fn get_window_blur_mode() -> Result<String, String> {
-    let mode = CURRENT_BLUR_MODE
-        .lock()
-        .map(|m| m.clone())
-        .unwrap_or_else(|_| "None".to_string());
-    Ok(mode)
-}
-
 #[cfg(desktop)]
 #[tauri::command(rename_all = "snake_case")]
 pub fn set_x_offset(
@@ -327,23 +301,6 @@ pub fn set_click_through(window: tauri::Window, ignore: bool) -> Result<(), Stri
 #[tauri::command]
 pub fn set_click_through(_window: tauri::Window, _ignore: bool) -> Result<(), String> {
     Err("Click-through not supported on mobile".to_string())
-}
-
-#[cfg(desktop)]
-#[tauri::command]
-pub fn resize_window(window: tauri::Window, width: f64, height: f64) -> Result<(), String> {
-    if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
-        return Err("Invalid dimensions".to_string());
-    }
-    window
-        .set_size(tauri::Size::Logical(tauri::LogicalSize { width, height }))
-        .map_err(|e| format!("Failed to resize: {}", e))
-}
-
-#[cfg(not(desktop))]
-#[tauri::command]
-pub fn resize_window(_window: tauri::Window, _width: f64, _height: f64) -> Result<(), String> {
-    Err("Window resize not supported on mobile".to_string())
 }
 
 #[cfg(desktop)]

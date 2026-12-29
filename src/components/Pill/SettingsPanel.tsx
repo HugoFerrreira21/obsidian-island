@@ -3,7 +3,7 @@ import type { AppSettings, DeepPartial, MediaSourceMode } from "../../types/sett
 import { useAutoStart } from "../../hooks/useAutoStart";
 import { platformApi } from "../../lib/platform";
 import type { useSpotifyPlayer } from "../../hooks/useSpotifyPlayer";
-import { createMicroInteractions } from "./animations";
+import { createMicroInteractions, sanitizeAnimationSpeed } from "./animations";
 import { resolveReducedMotion } from "./themeTokens";
 import { sanitizeHexColor, sanitizeOpacity, type SettingsCategory } from "./settings/settingsFormat";
 import { useMonitorMetrics } from "./settings/useMonitorMetrics";
@@ -86,13 +86,11 @@ export function SettingsPanel({
   const autoPeekEnabled = Boolean(settings.behavior?.auto_peek);
   const pauseOtherSessions = Boolean(settings.behavior?.pause_other_sessions);
   const reducedMotionOverride = settings.motion?.reduced_motion_override ?? "system";
+  const animationSpeed = sanitizeAnimationSpeed(settings.motion?.animation_speed);
   const microInteractions = useMemo(
-    () => createMicroInteractions(resolveReducedMotion(reducedMotionOverride)),
-    [reducedMotionOverride]
+    () => createMicroInteractions(resolveReducedMotion(reducedMotionOverride), animationSpeed),
+    [reducedMotionOverride, animationSpeed]
   );
-  const animationSpeed = Number.isFinite(settings.motion?.animation_speed)
-    ? Math.max(0.5, Math.min(2.0, settings.motion.animation_speed))
-    : 1.0;
   const mediaSourceMode: MediaSourceMode =
     settings.behavior?.media_source_mode ?? "music_spotify";
   const yOffset = Math.max(

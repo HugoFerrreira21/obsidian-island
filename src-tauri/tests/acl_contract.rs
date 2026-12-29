@@ -114,7 +114,7 @@ fn app_manifest_covers_every_registered_command() {
     let registered = registered_commands();
     assert_eq!(
         registered.len(),
-        60,
+        55,
         "registered IPC command inventory changed"
     );
     assert_eq!(
@@ -229,29 +229,12 @@ fn capabilities_enforce_per_window_least_privilege() {
         "settings window must not emit main pill width updates"
     );
 
-    // Registered for native/backward compatibility, but not exposed to either
-    // webview because the current frontend never calls them.
-    let denied_everywhere = string_set(&[
-        "resize_window",
-        "set_window_blur_mode",
-        "get_window_blur_mode",
-        "get_scale_factor",
-        "spotify_save_client_id",
-    ]);
+    // Every registered command must be actively scoped to at least one window:
+    // no dead/unreachable IPC commands remain in generate_handler!.
     let union: BTreeSet<String> = main_commands.union(&settings_commands).cloned().collect();
-    for command in &denied_everywhere {
-        assert!(
-            !union.contains(command),
-            "command {command} must stay denied"
-        );
-    }
-
-    let expected_union: BTreeSet<String> = registered_commands()
-        .difference(&denied_everywhere)
-        .cloned()
-        .collect();
     assert_eq!(
-        union, expected_union,
-        "every used command must be allowed exactly where required"
+        union,
+        registered_commands(),
+        "every registered command must be explicitly allowed where required"
     );
 }

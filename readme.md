@@ -73,7 +73,7 @@ L'exécutable n'est **pas versionné** dans ce dépôt (`*.exe` figure dans `.gi
 * Les réglages et credentials utilisent un répertoire de données utilisateur propre à chaque OS ; le dossier courant n’est jamais utilisé comme fallback. Les écritures atomiques utilisent des fichiers temporaires uniques par PID/compteur avec `sync_all()` et une seule instance d'Obsidian Island peut être active ; une seconde ouverture redonne le focus à la première.
 * Les erreurs frontend et backend sont journalisées dans le dossier de logs de l’application, avec rotation de **5 fichiers** (`obsidian-island.log`). La commande `log_frontend_error` borne la taille des champs reçus.
 * La CSP autorise uniquement les images locales/`data:`/`blob:` et les domaines Spotify nécessaires aux pochettes. `withGlobalTauri` est désactivé : le frontend utilise l’API importée `@tauri-apps/api`.
-* Les **60 commandes IPC** sont déclarées dans `src-tauri/build.rs` puis filtrées par fenêtre dans `capabilities/main.json` et `capabilities/settings.json`. `core:default` et `core:event:allow-emit` ne sont plus utilisés ; un test de contrat Rust verrouille l’inventaire et les permissions minimales de chaque fenêtre.
+* Les **55 commandes IPC** sont déclarées dans `src-tauri/build.rs` puis filtrées par fenêtre dans `capabilities/main.json` et `capabilities/settings.json`. `core:default` et `core:event:allow-emit` ne sont plus utilisés ; un test de contrat Rust verrouille l’inventaire et les permissions minimales de chaque fenêtre.
 * Voir aussi [`SECURITY.md`](./SECURITY.md) et [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ---

@@ -1,7 +1,6 @@
 const APP_COMMANDS: &[&str] = &[
-    // Core: window, sizing, hit-testing, blur, scale and multi-monitor.
+    // Core: window, sizing, hit-testing and multi-monitor.
     "set_click_through",
-    "resize_window",
     "position_window",
     "resize_and_center",
     "set_x_offset",
@@ -11,9 +10,6 @@ const APP_COMMANDS: &[&str] = &[
     "list_monitors",
     "set_target_monitor",
     "set_hit_test_shape",
-    "set_window_blur_mode",
-    "get_window_blur_mode",
-    "get_scale_factor",
     "open_settings_window",
     "notify_window_width",
     // Core: fullscreen, foreground detection and settings persistence.
@@ -38,7 +34,6 @@ const APP_COMMANDS: &[&str] = &[
     "pause_other_sessions",
     // Spotify Web API.
     "spotify_get_state",
-    "spotify_save_client_id",
     "spotify_start_auth",
     "spotify_disconnect",
     "spotify_toggle_shuffle",

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, MotionConfig } from "motion/react";
-import { listen } from "@tauri-apps/api/event";
 import { usePillState } from "../../hooks/usePillState";
 import { useMediaSession } from "../../hooks/useMediaSession";
 import { usePauseOtherSessions } from "../../hooks/usePauseOtherSessions";
@@ -17,15 +16,19 @@ import { platformApi } from "../../lib/platform";
 import { playMorphSound } from "../../lib/sound";
 import { isTauriAvailable, tauriInvoke } from "../../lib/tauri";
 import { createPillThemeTokens, useReducedMotionPreference } from "./themeTokens";
-import { scaleSpringForSpeed, springConfig } from "./animations";
+import {
+  sanitizeAnimationSpeed,
+  scaleDuration,
+  scaleSpringForSpeed,
+  springConfig,
+} from "./animations";
 import { NotificationToast } from "./modules/NotificationModule";
 import { VolumeHudToast } from "./modules/VolumeHudToast";
 import { BluetoothToast } from "./modules/BluetoothToast";
 import { PillCollapsed } from "./PillCollapsed";
 import { PillExpanded, type ExpandedTab } from "./PillExpanded";
 import { useWindowSync, type HitTestShape } from "./hooks/useWindowSync";
-import { clampHorizontalOffset, computeMaxHorizontalOffset } from "../../utils/geometry";
-import { createSerialTaskQueue } from "../../utils/serialTaskQueue";
+import { usePillDrag } from "./hooks/usePillDrag";
 import { formatClockDate, formatClockTime, formatShortClockDate } from "../../utils/clock";
 import { createLogger } from "../../lib/logger";
 
@@ -49,7 +52,7 @@ export function Pill() {
   );
   const isNotch = appSettings.appearance.mode === "notch";
   const reducedMotion = useReducedMotionPreference(appSettings.motion.reduced_motion_override);
-  const animationSpeed = appSettings.motion.animation_speed ?? 1.0;
+  const animationSpeed = sanitizeAnimationSpeed(appSettings.motion.animation_speed);
   const expandSpring = useMemo(() => scaleSpringForSpeed(springConfig.appleExpand, animationSpeed), [animationSpeed]);
   const collapseSpring = useMemo(() => scaleSpringForSpeed(springConfig.appleCollapse, animationSpeed), [animationSpeed]);
   const snappySpring = useMemo(() => scaleSpringForSpeed(springConfig.snappy, animationSpeed), [animationSpeed]);
@@ -75,34 +78,30 @@ export function Pill() {
   const [isPeekRetracted, setIsPeekRetracted] = useState(false);
   const [isMascotSleeping, setIsMascotSleeping] = useState(false);
 
-  const [horizontalOffset, setHorizontalOffset] = useState<number>(() => appSettings.window?.x_offset ?? 0);
-  const dragStateRef = useRef<{
-    startClientX: number;
-    startClientY: number;
-    startScreenX: number;
-    startOffset: number;
-    generation: number;
-    isDragging: boolean;
-    pointerId: number;
-    captureTarget: HTMLElement | null;
-    beginPromise: Promise<number | null> | null;
-    stepInFlight: boolean;
-    queuedStep: boolean;
-    cleanupListeners?: () => void;
-  } | null>(null);
-  const dragJustEndedRef = useRef(false);
-  const dragResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dragGenerationRef = useRef(0);
-  const nativeDragQueueRef = useRef<ReturnType<typeof createSerialTaskQueue> | null>(null);
-  if (nativeDragQueueRef.current === null) {
-    nativeDragQueueRef.current = createSerialTaskQueue();
-  }
-  const enqueueNativeDrag = useCallback(<T,>(command: string, args?: Record<string, unknown>) => {
-    const queue = nativeDragQueueRef.current;
-    return queue
-      ? queue(() => tauriInvoke<T>(command, args, { timeoutMs: 0 }))
-      : Promise.resolve(null);
-  }, []);
+  const targetWidthRef = useRef<number>(140);
+  const clearLongPressRef = useRef<() => void>(() => {});
+  const cancelGestureRef = useRef<() => void>(() => {});
+  const persistFallbackOffset = useCallback(
+    (clampedOffset: number) => updateSettings({ window: { x_offset: clampedOffset } }),
+    [updateSettings]
+  );
+
+  const {
+    horizontalOffset,
+    isDraggingOrJustEnded,
+    didDragJustEnd,
+    updateHorizontalOffset,
+    handlePointerDown,
+    handlePointerUp,
+    handlePointerCancel,
+  } = usePillDrag({
+    savedXOffset: appSettings.window?.x_offset,
+    isSettingsLoaded,
+    targetWidthRef,
+    onPersistFallbackOffset: persistFallbackOffset,
+    clearLongPressRef,
+    cancelGestureRef,
+  });
 
   useEffect(() => {
     const s = document.documentElement.style, t = themeTokens;
@@ -248,9 +247,10 @@ export function Pill() {
     hasBothPrivacy,
     hasDownload,
     has12HourClock: showIdleClock && clockFormat === "12h",
-    topOffset: pillTopOffset, reducedMotion,
+    topOffset: pillTopOffset, reducedMotion, animationSpeed,
     horizontalOffset,
   });
+  targetWidthRef.current = targetStyle.width;
 
   useEffect(() => {
     if (!isTauriAvailable()) return;
@@ -271,55 +271,8 @@ export function Pill() {
     [adjustVolumeByDelta, isBooting, isExpanded]
   );
 
-  const rafIdRef = useRef<number | null>(null);
-  const latestOffsetRef = useRef<number>(horizontalOffset);
   const prevExpandedRef = useRef<boolean>(isExpanded);
   const prevIncomingRef = useRef<boolean>(isIncoming);
-
-  useEffect(() => {
-    if (!isSettingsLoaded || dragStateRef.current?.isDragging) return;
-    const savedOffset = Number.isFinite(appSettings.window?.x_offset) ? appSettings.window.x_offset : 0;
-    latestOffsetRef.current = savedOffset;
-    setHorizontalOffset(savedOffset);
-  }, [isSettingsLoaded, appSettings.window?.x_offset]);
-
-  useEffect(() => {
-    if (!isTauriAvailable()) return;
-    let cancelled = false;
-    let unlistenFn: (() => void) | null = null;
-    listen<{ profileKey: string; xOffset: number; monitorName: string | null }>(
-      "monitor-profile-changed",
-      (event) => {
-        if (cancelled || dragStateRef.current?.isDragging) return;
-        const nextOffset = Number.isFinite(event.payload?.xOffset) ? event.payload.xOffset : 0;
-        latestOffsetRef.current = nextOffset;
-        setHorizontalOffset(nextOffset);
-      }
-    )
-      .then((fn) => {
-        if (cancelled) fn();
-        else unlistenFn = fn;
-      })
-      .catch(() => {});
-    let unlistenOffsetFn: (() => void) | null = null;
-    listen<number>("obsidian://x_offset_updated", (event) => {
-      if (cancelled || dragStateRef.current?.isDragging) return;
-      if (typeof event.payload === "number" && Number.isFinite(event.payload)) {
-        latestOffsetRef.current = event.payload;
-        setHorizontalOffset(event.payload);
-      }
-    })
-      .then((fn) => {
-        if (cancelled) fn();
-        else unlistenOffsetFn = fn;
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-      if (unlistenFn) unlistenFn();
-      if (unlistenOffsetFn) unlistenOffsetFn();
-    };
-  }, []);
 
   useEffect(() => {
     if (isBooting) {
@@ -372,284 +325,21 @@ export function Pill() {
     prevLatestNotificationIdRef.current = id;
   }, [isBooting, latestNotification, announce]);
 
-  const applyOffset = useCallback((offset: number, persist: boolean = false) => {
-    const screenW = typeof window !== "undefined" ? (window.screen?.availWidth || 1920) : 1920;
-    const maxOffset = computeMaxHorizontalOffset(screenW, targetStyle.width);
-    const clamped = clampHorizontalOffset(offset, maxOffset);
-    latestOffsetRef.current = clamped;
-    setHorizontalOffset(clamped);
-
-    if (persist && !isTauriAvailable()) {
-      // Native set_x_offset persists and broadcasts the authoritative settings.
-      // Only the plain-browser fallback needs a separate frontend save.
-      void updateSettings({ window: { x_offset: clamped } }).catch(() => {});
-    }
-
-    void tauriInvoke("set_x_offset", {
-      x_offset: clamped,
-      persist,
-      width: targetStyle.width,
-    }).catch(() => {});
-  }, [targetStyle.width, updateSettings]);
-
-  const updateHorizontalOffset = useCallback((offset: number, persist: boolean = false) => {
-    if (persist) {
-      if (rafIdRef.current !== null) {
-        cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = null;
-      }
-      applyOffset(offset, true);
-      return;
-    }
-
-    latestOffsetRef.current = offset;
-    if (rafIdRef.current === null) {
-      rafIdRef.current = requestAnimationFrame(() => {
-        rafIdRef.current = null;
-        applyOffset(latestOffsetRef.current, false);
-      });
-    }
-  }, [applyOffset]);
-
-  useEffect(() => {
-    return () => {
-      if (rafIdRef.current !== null) {
-        cancelAnimationFrame(rafIdRef.current);
-      }
-      if (dragResetTimerRef.current !== null) {
-        clearTimeout(dragResetTimerRef.current);
-      }
-      dragStateRef.current?.cleanupListeners?.();
-    };
-  }, []);
-
   const { handlers: gestureHandlers, contextMenu, closeContextMenu, clearLongPress, cancelGesture } = useDesktopGestures({
     enabled: true, reducedMotion,
     // Un swipe ne change d'onglet que si aucun drag de fenêtre volontaire
     // n'est en cours ou ne vient de se terminer.
     onSwipeLeft: () => {
-      if (!isExpanded || dragStateRef.current?.isDragging || dragJustEndedRef.current) return;
+      if (!isExpanded || isDraggingOrJustEnded()) return;
       setActiveTab((t) => EXP_TABS[(EXP_TABS.indexOf(t) + 1) % EXP_TABS.length]);
     },
     onSwipeRight: () => {
-      if (!isExpanded || dragStateRef.current?.isDragging || dragJustEndedRef.current) return;
+      if (!isExpanded || isDraggingOrJustEnded()) return;
       setActiveTab((t) => EXP_TABS[(EXP_TABS.indexOf(t) + EXP_TABS.length - 1) % EXP_TABS.length]);
     },
   });
-
-  const finishDrag = useCallback((cancelled = false) => {
-    const state = dragStateRef.current;
-    if (!state) return;
-    const generation = state.generation;
-    state.cleanupListeners?.();
-    dragStateRef.current = null;
-
-    if (rafIdRef.current !== null) {
-      cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
-    }
-
-    if (state.captureTarget) {
-      try {
-        if (state.captureTarget.hasPointerCapture(state.pointerId)) {
-          state.captureTarget.releasePointerCapture(state.pointerId);
-        }
-      } catch {}
-    }
-
-    if (state.isDragging) {
-      if (!cancelled) {
-        dragJustEndedRef.current = true;
-        if (dragResetTimerRef.current !== null) {
-          clearTimeout(dragResetTimerRef.current);
-        }
-        dragResetTimerRef.current = setTimeout(() => {
-          dragResetTimerRef.current = null;
-          dragJustEndedRef.current = false;
-        }, 120);
-      }
-      clearLongPress();
-
-      if (cancelled) {
-        // pointercancel : on annule le drag SANS le persister — restauration de
-        // la position de départ locale et fin de session backend (cancel: true),
-        // sans updateSettings ni persistance de l'offset.
-        latestOffsetRef.current = state.startOffset;
-        setHorizontalOffset(state.startOffset);
-        if (isTauriAvailable()) {
-          void (async () => {
-            try {
-              const restoredOffset = await enqueueNativeDrag<number>("end_x_drag", { cancel: true });
-              if (generation !== dragGenerationRef.current) return;
-              if (typeof restoredOffset === "number" && Number.isFinite(restoredOffset)) {
-                latestOffsetRef.current = restoredOffset;
-                setHorizontalOffset(restoredOffset);
-              }
-            } catch {}
-          })();
-        }
-        return;
-      }
-
-      if (isTauriAvailable()) {
-        void (async () => {
-          try {
-            const finalOffset = await enqueueNativeDrag<number>("end_x_drag", { cancel: false });
-            if (generation !== dragGenerationRef.current) return;
-            if (typeof finalOffset === "number" && Number.isFinite(finalOffset)) {
-              latestOffsetRef.current = finalOffset;
-              setHorizontalOffset(finalOffset);
-            }
-          } catch {}
-        })();
-      } else {
-        updateHorizontalOffset(latestOffsetRef.current, true);
-      }
-    }
-  }, [clearLongPress, updateHorizontalOffset, enqueueNativeDrag]);
-
-  const handlePointerDown = useCallback((e: React.PointerEvent) => {
-    if (e.button !== 0) return;
-    dragStateRef.current?.cleanupListeners?.();
-    dragJustEndedRef.current = false;
-    if (dragResetTimerRef.current !== null) {
-      clearTimeout(dragResetTimerRef.current);
-      dragResetTimerRef.current = null;
-    }
-
-    const captureTarget = e.currentTarget as HTMLElement | null;
-
-    const scheduleDragStep = () => {
-      const state = dragStateRef.current;
-      if (!state || !state.isDragging) return;
-
-      if (isTauriAvailable()) {
-        if (state.stepInFlight) {
-          state.queuedStep = true;
-          return;
-        }
-        if (rafIdRef.current === null) {
-          rafIdRef.current = requestAnimationFrame(() => {
-            rafIdRef.current = null;
-            const active = dragStateRef.current;
-            if (!active || !active.isDragging || active.stepInFlight) return;
-            active.stepInFlight = true;
-            active.queuedStep = false;
-            void (async () => {
-              try {
-                await active.beginPromise;
-                if (dragStateRef.current !== active || !active.isDragging) return;
-                const next = await enqueueNativeDrag<number | null>("step_x_drag", { persist: false });
-                if (dragStateRef.current !== active || !active.isDragging) return;
-                if (typeof next === "number" && Number.isFinite(next)) {
-                  latestOffsetRef.current = next;
-                  setHorizontalOffset(next);
-                }
-              } catch {
-              } finally {
-                active.stepInFlight = false;
-                if (active.queuedStep && dragStateRef.current === active && active.isDragging) {
-                  active.queuedStep = false;
-                  scheduleDragStep();
-                }
-              }
-            })();
-          });
-        }
-      }
-    };
-
-    const onWindowPointerMove = (ev: PointerEvent) => {
-      const state = dragStateRef.current;
-      if (!state || ev.pointerId !== state.pointerId) return;
-      if (!state.isDragging) {
-        const deltaClientX = ev.clientX - state.startClientX;
-        const deltaClientY = ev.clientY - state.startClientY;
-        if (Math.abs(deltaClientX) >= 6 && Math.abs(deltaClientX) >= Math.abs(deltaClientY)) {
-          state.isDragging = true;
-          state.generation = ++dragGenerationRef.current;
-          clearLongPress();
-          try {
-            state.captureTarget?.setPointerCapture(state.pointerId);
-          } catch {}
-          if (isTauriAvailable()) {
-            state.beginPromise = enqueueNativeDrag<number>("begin_x_drag", {
-              width: targetStyle.width,
-            }).catch(() => null);
-          }
-        }
-      }
-      if (state.isDragging) {
-        clearLongPress();
-        if (isTauriAvailable()) {
-          scheduleDragStep();
-        } else {
-          updateHorizontalOffset(state.startOffset + (ev.screenX - state.startScreenX), false);
-        }
-      }
-    };
-
-    const onWindowPointerUp = (ev: PointerEvent) => {
-      const state = dragStateRef.current;
-      if (!state || ev.pointerId !== state.pointerId) return;
-      if (state.isDragging && !isTauriAvailable()) {
-        latestOffsetRef.current = state.startOffset + (ev.screenX - state.startScreenX);
-      }
-      finishDrag(false);
-    };
-
-    const onWindowPointerCancel = (ev: PointerEvent) => {
-      // Annule le drag SANS le persister et réinitialise aussi l'état du hook de gestes.
-      cancelGesture();
-      const state = dragStateRef.current;
-      if (!state || ev.pointerId !== state.pointerId) return;
-      finishDrag(true);
-    };
-
-    const onWindowBlur = () => {
-      cancelGesture();
-      finishDrag(false);
-    };
-
-    window.addEventListener("pointermove", onWindowPointerMove);
-    window.addEventListener("pointerup", onWindowPointerUp);
-    window.addEventListener("pointercancel", onWindowPointerCancel);
-    window.addEventListener("blur", onWindowBlur);
-
-    dragStateRef.current = {
-      startClientX: e.clientX,
-      startClientY: e.clientY,
-      startScreenX: e.screenX,
-      startOffset: latestOffsetRef.current,
-      generation: 0,
-      isDragging: false,
-      pointerId: e.pointerId,
-      captureTarget,
-      beginPromise: null,
-      stepInFlight: false,
-      queuedStep: false,
-      cleanupListeners: () => {
-        window.removeEventListener("pointermove", onWindowPointerMove);
-        window.removeEventListener("pointerup", onWindowPointerUp);
-        window.removeEventListener("pointercancel", onWindowPointerCancel);
-        window.removeEventListener("blur", onWindowBlur);
-      },
-    };
-
-    // Le geste de swipe n'est volontairement PAS armé ici : il est branché sur
-    // la zone dédiée (data-swipe-zone) de PillExpanded, ce qui désambiguïse le
-    // swipe du drag de fenêtre (top bar / pill repliée).
-  }, [cancelGesture, clearLongPress, finishDrag, targetStyle.width, updateHorizontalOffset, enqueueNativeDrag]);
-
-  const handlePointerUp = useCallback(() => {
-    finishDrag(false);
-  }, [finishDrag]);
-
-  const handlePointerCancel = useCallback(() => {
-    // pointercancel : annulation du drag sans persistance + reset des gestes.
-    cancelGesture();
-    finishDrag(true);
-  }, [cancelGesture, finishDrag]);
+  clearLongPressRef.current = clearLongPress;
+  cancelGestureRef.current = cancelGesture;
 
   const openSettingsWindow = useCallback(() => {
     void platformApi.openSettingsWindow().catch(() => {});
@@ -753,7 +443,7 @@ export function Pill() {
           backgroundColor: surfaceBg,
         }}
         transition={reducedMotion ? { duration: 0.1 } : isBooting ? snappySpring : isExpanded ? expandSpring : collapseSpring}
-        whileTap={!isExpanded ? { scale: 0.965, originY: 0, transition: { duration: 0.08 } } : undefined}
+        whileTap={!isExpanded ? { scale: 0.965, originY: 0, transition: { duration: scaleDuration(0.08, animationSpeed) } } : undefined}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         onWheel={handleCollapsedWheel}
@@ -765,7 +455,7 @@ export function Pill() {
           }
         }}
         onClick={() => {
-          if (dragJustEndedRef.current) return;
+          if (didDragJustEnd()) return;
           if (!showIncomingToast && !showBluetoothToast && !showVolumeToast) {
             togglePill();
           }
@@ -776,7 +466,7 @@ export function Pill() {
           if (isExpanded || e.target !== e.currentTarget) return;
           if (e.key !== "Enter" && e.key !== " ") return;
           e.preventDefault();
-          if (dragJustEndedRef.current) return;
+          if (didDragJustEnd()) return;
           if (!showIncomingToast && !showBluetoothToast && !showVolumeToast) {
             togglePill();
           }

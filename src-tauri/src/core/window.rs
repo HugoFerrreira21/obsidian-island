@@ -12,11 +12,11 @@
 //! - [`hit_test`]       : forme de hit-test, évaluation `WM_NCHITTEST` et
 //!   commande `set_hit_test_shape`.
 //! - [`monitor`]        : identité/ciblage des moniteurs, profils et commandes
-//!   `list_monitors`, `set_target_monitor`, `get_scale_factor`.
+//!   `list_monitors`, `set_target_monitor`.
 //! - [`geometry`]       : positionnement (recentrage, métriques de drag).
 //! - [`drag`]           : ancre de drag et commandes `begin/step/end_x_drag`.
 //! - [`commands`]       : commandes IPC transversales (fenêtre de réglages,
-//!   blur, offset X, resize/center, click-through, positionnement).
+//!   offset X, resize/center, click-through, positionnement).
 //! - [`win32_subclass`] : sous-classe Win32 (`WM_NCHITTEST`, `WM_DPICHANGED`,
 //!   `WM_DISPLAYCHANGE`, `WM_DESTROY`) — Windows uniquement.
 

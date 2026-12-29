@@ -49,9 +49,8 @@ pub fn run() {
 
     let app = builder
         .invoke_handler(tauri::generate_handler![
-            // Core: Window, sizing, hit-testing, blur, scale, multi-monitor
+            // Core: Window, sizing, hit-testing, multi-monitor
             core::window::set_click_through,
-            core::window::resize_window,
             core::window::position_window,
             core::window::resize_and_center,
             core::window::set_x_offset,
@@ -61,9 +60,6 @@ pub fn run() {
             core::window::list_monitors,
             core::window::set_target_monitor,
             core::window::set_hit_test_shape,
-            core::window::set_window_blur_mode,
-            core::window::get_window_blur_mode,
-            core::window::get_scale_factor,
             core::window::open_settings_window,
             core::window::notify_window_width,
             // Core: Fullscreen & foreground detection
@@ -89,7 +85,6 @@ pub fn run() {
             services::media::pause_other_sessions,
             // Services: Spotify Web API (PKCE, playlist context, real queue, shuffle/repeat/like)
             services::spotify::spotify_get_state,
-            services::spotify::spotify_save_client_id,
             services::spotify::spotify_start_auth,
             services::spotify::spotify_disconnect,
             services::spotify::spotify_toggle_shuffle,

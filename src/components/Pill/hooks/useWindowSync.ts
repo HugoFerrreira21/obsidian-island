@@ -14,6 +14,7 @@ import { tauriInvoke } from "../../../lib/tauri";
 import { createLogger } from "../../../lib/logger";
 import {
   pillDimensions,
+  sanitizeAnimationSpeed,
   type PillVisualState as BasePillVisualState,
 } from "../animations";
 
@@ -161,6 +162,7 @@ export interface UseWindowSyncProps {
   activeTab?: string;
   topOffset?: number;
   reducedMotion?: boolean;
+  animationSpeed?: number;
   autoSetClickThrough?: boolean;
   isHidden?: boolean;
   horizontalOffset?: number;
@@ -194,11 +196,13 @@ export function useWindowSync({
   activeTab,
   topOffset: explicitTopOffset,
   reducedMotion = false,
+  animationSpeed = 1.0,
   autoSetClickThrough = true,
   isHidden = false,
   horizontalOffset,
 }: UseWindowSyncProps): UseWindowSyncReturn {
   const topOffset = explicitTopOffset ?? (isNotch ? 0 : 12);
+  const clampedAnimationSpeed = sanitizeAnimationSpeed(animationSpeed);
 
   const visualState: PillVisualState =
     explicitVisualState ??
@@ -338,9 +342,10 @@ export function useWindowSync({
       return;
     }
 
+    const collapseHitTestDelayMs = Math.round(360 / clampedAnimationSpeed);
     const timer = setTimeout(() => {
       void executeHitTestSync();
-    }, 360);
+    }, collapseHitTestDelayMs);
 
     return () => clearTimeout(timer);
   }, [
@@ -351,6 +356,7 @@ export function useWindowSync({
     topOffset,
     isExpanded,
     reducedMotion,
+    clampedAnimationSpeed,
     executeHitTestSync,
   ]);
 
@@ -410,9 +416,10 @@ export function useWindowSync({
     ) {
       void executeWindowResize(seq);
     } else {
+      const collapseResizeDelayMs = Math.round(380 / clampedAnimationSpeed);
       resizeTimeoutRef.current = setTimeout(() => {
         void executeWindowResize(seq);
-      }, 380);
+      }, collapseResizeDelayMs);
     }
 
     return () => {
@@ -430,6 +437,7 @@ export function useWindowSync({
     isNotificationTransitioning,
     idlePillWidth,
     reducedMotion,
+    clampedAnimationSpeed,
     executeWindowResize,
   ]);
 
