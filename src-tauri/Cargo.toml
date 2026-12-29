@@ -27,7 +27,7 @@ url = "2.5"
 dirs = "6"
 
 [target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
-tauri-plugin-single-instance = "=2.3.0"
+tauri-plugin-single-instance = "=2.5.5"
 
 # Windows-only deps (Android builds must not pull these)
 [target.'cfg(target_os = "windows")'.dependencies]
