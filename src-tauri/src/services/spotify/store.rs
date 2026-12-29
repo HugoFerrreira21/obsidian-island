@@ -123,8 +123,20 @@ pub fn temp_spotify_path(path: &Path) -> PathBuf {
 /// platform supports it. Never writes plaintext on Windows.
 pub fn save_to_path(path: &Path, creds: &SpotifyCredentials) -> Result<(), String> {
     let bytes = encode_for_storage(creds)?;
-    crate::core::paths::write_atomic_bytes(path, &bytes)
-        .map_err(|e| format!("Failed to write credentials: {e}"))?;
+    let tmp = temp_spotify_path(path);
+    crate::core::paths::write_atomic_to_temp_and_replace(path, &tmp, &bytes).map_err(
+        |e| match e {
+            crate::core::paths::AtomicWriteError::CreateDir(err) => {
+                format!("Failed to create credentials directory: {err}")
+            }
+            crate::core::paths::AtomicWriteError::Write(err) => {
+                format!("Failed to write credentials: {err}")
+            }
+            crate::core::paths::AtomicWriteError::Replace(err) => {
+                format!("Failed to replace credentials file: {err}")
+            }
+        },
+    )?;
     restrict_file_permissions(path);
     Ok(())
 }

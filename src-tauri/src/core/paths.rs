@@ -169,33 +169,60 @@ pub fn spotify_file_path() -> PathBuf {
 
 static ATOMIC_WRITE_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+#[derive(Debug)]
+pub enum AtomicWriteError {
+    CreateDir(std::io::Error),
+    Write(std::io::Error),
+    Replace(std::io::Error),
+}
+
+impl std::fmt::Display for AtomicWriteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::CreateDir(e) => write!(f, "Failed to create directory: {e}"),
+            Self::Write(e) => write!(f, "Failed to write temporary file: {e}"),
+            Self::Replace(e) => write!(f, "Failed to replace target file: {e}"),
+        }
+    }
+}
+
+/// Atomically writes `bytes` to `target` via caller-provided sibling `tmp`
+/// flushed with `sync_all()` before renaming, removing `tmp` on any failure.
+pub fn write_atomic_to_temp_and_replace(
+    target: &Path,
+    tmp: &Path,
+    bytes: &[u8],
+) -> Result<(), AtomicWriteError> {
+    use std::io::Write;
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).map_err(AtomicWriteError::CreateDir)?;
+    }
+    let write_res = (|| -> std::io::Result<()> {
+        let mut file = std::fs::File::create(tmp)?;
+        file.write_all(bytes)?;
+        file.sync_all()
+    })();
+    if let Err(e) = write_res {
+        let _ = std::fs::remove_file(tmp);
+        return Err(AtomicWriteError::Write(e));
+    }
+    if let Err(e) = std::fs::rename(tmp, target) {
+        let _ = std::fs::remove_file(tmp);
+        return Err(AtomicWriteError::Replace(e));
+    }
+    Ok(())
+}
+
 /// Atomically writes `bytes` to `target` via a unique sibling `.tmp` file
 /// flushed with `sync_all()` before renaming.
 pub fn write_atomic_bytes(target: &Path, bytes: &[u8]) -> Result<(), String> {
-    use std::io::Write;
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
     let counter = ATOMIC_WRITE_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let file_name = target
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("file");
     let tmp = target.with_file_name(format!("{file_name}.{}.{counter}.tmp", std::process::id()));
-    let write_res = (|| -> std::io::Result<()> {
-        let mut file = std::fs::File::create(&tmp)?;
-        file.write_all(bytes)?;
-        file.sync_all()
-    })();
-    if let Err(e) = write_res {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.to_string());
-    }
-    if let Err(e) = std::fs::rename(&tmp, target) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.to_string());
-    }
-    Ok(())
+    write_atomic_to_temp_and_replace(target, &tmp, bytes).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

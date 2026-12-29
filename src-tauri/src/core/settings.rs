@@ -426,7 +426,9 @@ fn save_settings_unlocked(settings: &AppSettings) -> Result<(), String> {
     let clean = settings.clone().sanitized();
     let path = settings_path();
     let json = serde_json::to_string_pretty(&clean).map_err(|e| e.to_string())?;
-    crate::core::paths::write_atomic_bytes(&path, json.as_bytes())?;
+    let tmp = temp_settings_path(&path);
+    crate::core::paths::write_atomic_to_temp_and_replace(&path, &tmp, json.as_bytes())
+        .map_err(|e| e.to_string())?;
     sync_all_runtime(&clean);
     crate::core::window::emit_global_event("obsidian://settings_updated", clean);
     Ok(())
